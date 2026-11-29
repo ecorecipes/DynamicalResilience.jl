@@ -12,4 +12,5 @@ using Test
     include("test_maps.jl")
     include("test_draws.jl")
     include("test_simulation.jl")
+    include("test_decision_interface.jl")
 end

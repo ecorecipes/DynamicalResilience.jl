@@ -14,17 +14,19 @@ No ODE solver is a dependency: functions that integrate take the algorithm as `a
 """
 module DynamicalResilience
 
+using EcologicalInterfaces: EcologicalInterfaces, NoIntervention, no_intervention
 using ForwardDiff: ForwardDiff
 using LinearAlgebra: I, eigvals, norm
 using ResilienceCore: ResilienceCore, ContinuousJacobian, DiscreteJacobian, linearise, resilience, reactivity,
                       isstable
 using Random: Random, AbstractRNG
 using SciMLBase: SciMLBase, ODEProblem, isinplace, remake
-using Statistics: quantile
+using Statistics: mean, median, quantile
 
 export steady_state, reproduction_number, period_map_jacobian, periodic_orbit, resilience_along,
        leading_eigenvalue, map_jacobian, fixed_point, metrics_over
 export recovery, basin_stability, early_warning, ramped_series
+export ResilienceDecisionProblem, ResilienceEvaluation, ResilienceDrawEnsemble, resilience_outcome
 # re-exported from ResilienceCore, so that `using DynamicalResilience` is enough for the common case
 export linearise, resilience, reactivity, isstable, ContinuousJacobian, DiscreteJacobian
 
@@ -36,5 +38,6 @@ include("periodic.jl")
 include("continuation.jl")
 include("draws.jl")
 include("simulation.jl")
+include("decision_interface.jl")
 
 end

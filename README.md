@@ -48,5 +48,5 @@ equilibria and which terms are new infections.
 
 ## Status
 
-Not registered; ResilienceCore and StructuredPopulationCore are fetched by URL through
-`[sources]` (Julia ≥ 1.11). Tests: `julia --project -e 'using Pkg; Pkg.test()'`.
+Not registered; ResilienceCore and EcologicalInterfaces are fetched by URL through
+`[sources]` (Julia ≥ 1.13). Tests: `julia --project -e 'using Pkg; Pkg.test()'`.

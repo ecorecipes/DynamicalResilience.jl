@@ -74,6 +74,15 @@ ramped_series
 early_warning
 ```
 
+## Decision-analysis interface
+
+```@docs
+ResilienceDecisionProblem
+ResilienceEvaluation
+ResilienceDrawEnsemble
+resilience_outcome
+```
+
 ## Re-exported from ResilienceCore
 
 `linearise`, `resilience`, `reactivity`, `isstable`, `ContinuousJacobian` and
