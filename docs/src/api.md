@@ -37,11 +37,31 @@ period_map_jacobian
 periodic_orbit
 ```
 
-## Thresholds
+## Thresholds and 2D continuation
 
 ```@docs
 resilience_along
 leading_eigenvalue
+fold_curve_2d
+cusp_point
+hopf_curve_2d
+```
+
+## Potentials and Freidlin–Wentzell quasipotentials
+
+```@docs
+potential_1d
+kramers_escape_time
+minimum_action_path
+quasipotential_2d
+```
+
+## Rate-induced and noise-induced tipping
+
+```@docs
+rate_tipping_scan
+critical_tipping_rate
+noise_tipping_probability
 ```
 
 ## Uncertainty over parameter draws
@@ -50,7 +70,7 @@ leading_eigenvalue
 metrics_over
 ```
 
-## Simulation-based resilience
+## Simulation-based resilience and early-warning signals
 
 These take `(prob, alg)` as `solve` does and drive SciML's integrator interface, so they apply to
 ODE, SDE, discrete-time and jump problems and to any model package whose problems implement the
@@ -72,6 +92,9 @@ recovery
 basin_stability
 ramped_series
 early_warning
+multivariate_ews
+spatial_ews
+kendall_tau
 ```
 
 ## Decision-analysis interface

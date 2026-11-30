@@ -1,6 +1,6 @@
 name = "DynamicalResilience"
 uuid = "54629d0c-0bd5-4489-a333-4d325b057304"
-version = "0.3.1"
+version = "0.4.0"
 authors = ["Simon Frost"]
 
 [deps]
@@ -13,12 +13,14 @@ SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [sources]
-EcologicalInterfaces = {url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
-ResilienceCore = {url = "https://github.com/ecorecipes/ResilienceCore.jl"}
+EcologicalInterfaces = {rev = "main", url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
+ResilienceCore = {rev = "main", url = "https://github.com/ecorecipes/ResilienceCore.jl"}
 
 [compat]
+Aqua = "0.8"
 EcologicalInterfaces = "0.1"
 ForwardDiff = "0.10, 1"
+JSON = "1"
 LinearAlgebra = "1"
 OrdinaryDiffEqFunctionMap = "2"
 OrdinaryDiffEqTsit5 = "2"
@@ -31,10 +33,12 @@ Test = "1"
 julia = "1.13"
 
 [extras]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 OrdinaryDiffEqFunctionMap = "d3585ca7-f5d3-4ba6-8057-292ed1abd90f"
 OrdinaryDiffEqTsit5 = "b1df2697-797e-41e3-8120-5422d3b24e4a"
 StochasticDiffEq = "789caeaf-c7a9-5a7d-9973-96adeb23e2a0"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test", "OrdinaryDiffEqTsit5", "OrdinaryDiffEqFunctionMap", "StochasticDiffEq"]
+test = ["Aqua", "JSON", "OrdinaryDiffEqFunctionMap", "OrdinaryDiffEqTsit5", "StochasticDiffEq", "Test"]

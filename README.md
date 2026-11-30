@@ -18,16 +18,27 @@ linearise at and follows them as conditions change.
   of a daily-step simulation.
 - `resilience_along(prob, set_parameter, values)`: resilience metrics along a parameter, with
   warm-started continuation, and whether stability is lost at a fold or a Hopf bifurcation.
+- `fold_curve_2d`, `cusp_point`, and `hopf_curve_2d`: 2D codimension-2 continuation of
+  saddle-node (fold), cusp, and Hopf bifurcation curves using exact `ForwardDiff` Jacobians.
+- `potential_1d`, `kramers_escape_time`, `minimum_action_path`, and `quasipotential_2d`:
+  1D potential landscapes with Kramers escape-time scaling, Heymann–Vanden-Eijnden (2008)
+  geometric minimum action paths (gMAM) for general non-gradient systems, and 2D ordered-upwind
+  quasipotentials with gradient–circulatory vector-field decomposition (Nolting & Abbott 2016).
+- `rate_tipping_scan`, `critical_tipping_rate`, and `noise_tipping_probability`: rate-induced
+  (R-) tipping critical-rate bisection and noise-induced (N-) tipping escape probabilities,
+  mean first-passage times, and Kramers-slope verification (Ashwin et al. 2012).
 - `metrics_over(build, draws)`: the distribution of resilience metrics over parameter draws
   (bootstrap replicates, posterior samples), counting draws without a stable equilibrium.
-- Simulation-based resilience on SciML's integrator interface, for any `(prob, alg)` that
-  `solve` accepts:
+- Simulation-based resilience and early-warning signals on SciML's integrator interface, for
+  any `(prob, alg)` that `solve` accepts:
   - `recovery`: return time and return rate after a pulse, from paired runs with common random
     numbers;
   - `basin_stability`: the share of random perturbations from which the system returns, using an
     `EnsembleProblem`;
-  - `early_warning` and `ramped_series`: rolling variance, lag-1 autocorrelation and Kendall's τ
-    as a forcing approaches a tipping point.
+  - `early_warning`, `multivariate_ews`, `spatial_ews`, `kendall_tau`, and `ramped_series`:
+    rolling univariate, multivariate (dominant covariance and VAR(1) eigenvalues), and spatial
+    (Moran's *I*, variance, skewness, 2D DFT reddening) early-warning signals with Kendall's τ
+    trends.
 
   Model packages plug in by implementing `init`, `step!(integ, dt, true)`, `reinit!`,
   `set_u!` or `derivative_discontinuity!`, `integ.u` and `integ.t`.

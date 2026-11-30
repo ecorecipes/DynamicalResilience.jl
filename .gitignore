@@ -1,3 +1,5 @@
 Manifest.toml
 /docs/build/
 .DS_Store
+/vignettes/_freeze/
+/vignettes/.quarto/
