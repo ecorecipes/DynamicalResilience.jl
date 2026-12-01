@@ -47,8 +47,10 @@ function apply_state!(integ, new)
     return integ
 end
 
-ok(integ) = !implemented(SciMLBase.check_error, integ) ||
-            SciMLBase.successful_retcode(SciMLBase.check_error(integ))
+function ok(integ)
+    return !implemented(SciMLBase.check_error, integ) ||
+           SciMLBase.successful_retcode(SciMLBase.check_error(integ))
+end
 
 # Step to time `t` exactly (no-op if already there).
 function advance_to!(integ, t)
@@ -62,11 +64,12 @@ snapshot(x) = x isa AbstractArray ? copy(x) : x
 # Only the current state is read, so SciML's own differential-equation integrators are started
 # without saving every step (which OrdinaryDiffEq also requires before `set_u!`); other problem
 # types get no extra keyword, since their `init` may not accept it.
-init_defaults(prob) = prob isa SciMLBase.AbstractDEProblem ? (save_everystep = false,) : (;)
+init_defaults(prob) = prob isa SciMLBase.AbstractDEProblem ? (save_everystep=false,) : (;)
 
 function init_run(prob, alg, seed; kwargs...)
     opts = merge(init_defaults(prob), values(kwargs))
-    return seed === nothing ? SciMLBase.init(prob, alg; opts...) : SciMLBase.init(prob, alg; seed = seed, opts...)
+    return seed === nothing ? SciMLBase.init(prob, alg; opts...) :
+           SciMLBase.init(prob, alg; seed=seed, opts...)
 end
 
 """
@@ -107,10 +110,11 @@ step for a map, `-log ρ(J)`.
 `interval`). `retcode` is `:Success`, or `:Failure` if either run's
 `check_error` reported a failure (the series then stop there).
 """
-function recovery(prob, alg; perturb, observe = identity, t_pulse = first(prob.tspan),
-                  horizon = last(prob.tspan) - t_pulse, interval, distance = (a, b) -> norm(a .- b),
-                  seed = nothing, perturbed_seed = seed, rng::AbstractRNG = Random.default_rng(),
-                  tol::Real = 0.01, window::Tuple{Real, Real} = (0.1, 1e-4), kwargs...)
+function recovery(prob, alg; perturb, observe=identity, t_pulse=first(prob.tspan),
+                  horizon=last(prob.tspan) - t_pulse, interval,
+                  distance=(a, b) -> norm(a .- b),
+                  seed=nothing, perturbed_seed=seed, rng::AbstractRNG=Random.default_rng(),
+                  tol::Real=0.01, window::Tuple{Real,Real}=(0.1, 1e-4), kwargs...)
     n = floor(Int, horizon / interval + 1e-9)
     n ≥ 1 || throw(ArgumentError("horizon must be at least one recording interval"))
     grid = t_pulse .+ interval .* (0:n)
@@ -143,8 +147,9 @@ function recovery(prob, alg; perturb, observe = identity, t_pulse = first(prob.t
     end
 
     t = collect(grid[1:length(d)]) .- t_pulse
-    return (t = t, distance = d, return_time = return_time(t, d, tol), return_rate = return_rate(t, d, window),
-            retcode = good && good2 ? :Success : :Failure)
+    return (t=t, distance=d, return_time=return_time(t, d, tol),
+            return_rate=return_rate(t, d, window),
+            retcode=good && good2 ? :Success : :Failure)
 end
 
 function return_time(t, d, tol)
@@ -168,8 +173,12 @@ end
                     trajectories = 1000, ensemble = EnsembleThreads(), tspan = prob.tspan,
                     seed = nothing, kwargs...)
         -> (fraction, se, returned, trajectories, failed)
+    basin_stability(rhs::Function, u0, tspan::Tuple{Real,Real}, p, alg; kwargs...)
+        -> (fraction, se, returned, trajectories, failed)
 
 The fraction of random perturbations from which the system returns (Menck et al. 2013).
+The 5-argument form constructs an `ODEProblem` from plain RHS closure `rhs(u, p, t)` (or
+in-place `rhs!(du, u, p, t)`), initial state `u0`, `tspan`, and parameters `p`.
 
 Each trajectory starts from `sample_perturbation(copy(prob.u0), rng)`, with `prob.u0` normally
 the attractor and `rng` the trajectory's own random number generator (`ctx.rng` of an
@@ -187,33 +196,43 @@ ensemble `rng`, so trajectories differ in their noise as well as their starting 
 realisation and differ only in their starting state; that estimates basin stability under one
 fixed noise path, not the stochastic basin stability. Deterministic problems are unaffected.
 """
-function basin_stability(prob, alg; sample_perturbation, returned, observe = identity, trajectories::Integer = 1000,
-                         ensemble = SciMLBase.EnsembleThreads(), tspan = prob.tspan, seed = nothing,
-                         noise::Symbol = :independent, kwargs...)
+function basin_stability(prob, alg; sample_perturbation, returned, observe=identity,
+                         trajectories::Integer=1000,
+                         ensemble=SciMLBase.EnsembleThreads(), tspan=prob.tspan,
+                         seed=nothing,
+                         noise::Symbol=:independent, kwargs...)
     noise in (:independent, :common) ||
         throw(ArgumentError("noise must be :independent or :common, got :$noise"))
     base = prob.u0
     reseed = noise === :independent && hasproperty(prob, :seed)
     function pf(p, ctx)
         u0 = sample_perturbation(copy(base), ctx.rng)
-        reseed || return SciMLBase.remake(p; u0 = u0, tspan = tspan)
-        return SciMLBase.remake(p; u0 = u0, tspan = tspan, seed = rand(ctx.rng, UInt32) + one(UInt64))
+        reseed || return SciMLBase.remake(p; u0=u0, tspan=tspan)
+        return SciMLBase.remake(p; u0=u0, tspan=tspan,
+                                seed=rand(ctx.rng, UInt32) + one(UInt64))
     end
     function of(sol, ctx)
         SciMLBase.successful_retcode(sol) || return (missing, false)
         return (Bool(returned(observe(sol.u[end]))), false)
     end
-    ens = SciMLBase.EnsembleProblem(prob; prob_func = pf, output_func = of)
+    ens = SciMLBase.EnsembleProblem(prob; prob_func=pf, output_func=of)
     sim = seed === nothing ?
-          SciMLBase.solve(ens, alg, ensemble; trajectories = trajectories, kwargs...) :
-          SciMLBase.solve(ens, alg, ensemble; trajectories = trajectories, seed = seed, kwargs...)
+          SciMLBase.solve(ens, alg, ensemble; trajectories=trajectories, kwargs...) :
+          SciMLBase.solve(ens, alg, ensemble; trajectories=trajectories, seed=seed,
+                          kwargs...)
     outcomes = sim.u
     failed = count(ismissing, outcomes)
     k = count(x -> x === true, outcomes)
     m = trajectories - failed
     p = m == 0 ? NaN : k / m
-    return (fraction = p, se = m == 0 ? NaN : sqrt(p * (1 - p) / m), returned = k, trajectories = trajectories,
-            failed = failed)
+    return (fraction=p, se=m == 0 ? NaN : sqrt(p * (1 - p) / m), returned=k,
+            trajectories=trajectories,
+            failed=failed)
+end
+
+function basin_stability(rhs::Function, u0, tspan::Tuple{Real,Real}, p, alg; kwargs...)
+    prob = _ode_from_closure(rhs, u0, tspan, p)
+    return basin_stability(prob, alg; kwargs...)
 end
 
 """
@@ -227,7 +246,8 @@ grid); the integrator must then allow `integ.p` to be assigned, as OrdinaryDiffE
 StochasticDiffEq integrators do. With `ramp = nothing` the forcing must already be in the model.
 `x[k] = observe(u(t[k]))`.
 """
-function ramped_series(prob, alg; saveat, ramp = nothing, observe = identity, seed = nothing, kwargs...)
+function ramped_series(prob, alg; saveat, ramp=nothing, observe=identity, seed=nothing,
+                       kwargs...)
     times = collect(saveat)
     integ = init_run(prob, alg, seed; kwargs...)
     p0 = prob.p
@@ -242,7 +262,7 @@ function ramped_series(prob, alg; saveat, ramp = nothing, observe = identity, se
         push!(ts, τ)
         push!(xs, snapshot(observe(integ.u)))
     end
-    return (t = ts, x = [x for x in xs])
+    return (t=ts, x=[x for x in xs])
 end
 
 """
@@ -262,12 +282,14 @@ resilience as it approaches a bifurcation.
   samples. Indicator `k` uses the window ending at sample `window + k - 1`, and its time is
   that sample's `t`.
 """
-function early_warning(x::AbstractVector{<:Real}; t = 1:length(x), window::Real = 0.5, detrend::Symbol = :gaussian,
-                       bandwidth::Real = 0.1)
+function early_warning(x::AbstractVector{<:Real}; t=1:length(x), window::Real=0.5,
+                       detrend::Symbol=:gaussian,
+                       bandwidth::Real=0.1)
     n = length(x)
     length(t) == n || throw(ArgumentError("t and x must have the same length"))
     w = window < 1 ? max(3, round(Int, window * n)) : Int(window)
-    3 ≤ w ≤ n || throw(ArgumentError("the window must hold between 3 and $n samples, got $w"))
+    3 ≤ w ≤ n ||
+        throw(ArgumentError("the window must hold between 3 and $n samples, got $w"))
     r = residuals(Float64.(x), Float64.(collect(t)), detrend, bandwidth)
     m = n - w + 1
     v, a = zeros(m), zeros(m)
@@ -279,8 +301,9 @@ function early_warning(x::AbstractVector{<:Real}; t = 1:length(x), window::Real 
         a[k] = sum(c[i] * c[i + 1] for i in 1:(w - 1)) / sum(abs2, c)
     end
     te = collect(t)[w:n]
-    return (t = te, variance = v, ac1 = a, tau_variance = kendall_tau(te, v), tau_ac1 = kendall_tau(te, a),
-            residuals = r)
+    return (t=te, variance=v, ac1=a, tau_variance=kendall_tau(te, v),
+            tau_ac1=kendall_tau(te, a),
+            residuals=r)
 end
 
 function residuals(x, t, detrend, bandwidth)
@@ -301,7 +324,7 @@ function residuals(x, t, detrend, bandwidth)
         end
         return x .- smooth
     end
-    throw(ArgumentError("detrend must be :gaussian, :linear or :none, got :$detrend"))
+    return throw(ArgumentError("detrend must be :gaussian, :linear or :none, got :$detrend"))
 end
 
 # Kendall's τ-b

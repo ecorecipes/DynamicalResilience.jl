@@ -19,9 +19,13 @@ end
                      method = :newton, alg = nothing, tol = 1e-10, complex_tol = 1e-8,
                      steady_kwargs...)
         -> (parameter, equilibrium, converged, stable, leading, metrics, transition)
+    resilience_along(rhs::Function, u0::AbstractVector, tspan::Tuple{Real,Real}, p,
+                     set_parameter, values::AbstractVector; kwargs...)
+        -> (parameter, equilibrium, converged, stable, leading, metrics, transition)
 
-Follow an equilibrium of `prob` along a parameter and compute resilience metrics on the way: a
-natural-parameter continuation with warm starts.
+Follow an equilibrium of `prob` (or of a plain RHS closure `rhs(u, p, t)` / `rhs!(du, u, p, t)`)
+along a parameter and compute resilience metrics on the way: a natural-parameter continuation
+with warm starts.
 
 For each `v` in `values` (in the order given), the parameters are `set_parameter(prob.p, v)`, the
 equilibrium is found with [`steady_state`](@ref) from the previous one (from `u0` at the start),
@@ -46,9 +50,12 @@ loss of stability after a stable stretch, or is `nothing`:
 A fold is approached like a square root (`resilience ∝ √|v − v*|`), so the interpolated estimate
 is biased towards the last stable point; refine `values` near the transition for accuracy.
 """
-function resilience_along(prob::ODEProblem, set_parameter, values::AbstractVector; u0::AbstractVector = prob.u0,
-                          metrics = (resilience, reactivity), t = first(prob.tspan), method::Symbol = :newton,
-                          alg = nothing, tol::Real = 1e-10, complex_tol::Real = 1e-8, steady_kwargs...)
+function resilience_along(prob::ODEProblem, set_parameter, values::AbstractVector;
+                          u0::AbstractVector=prob.u0,
+                          metrics=(resilience, reactivity), t=first(prob.tspan),
+                          method::Symbol=:newton,
+                          alg=nothing, tol::Real=1e-10, complex_tol::Real=1e-8,
+                          steady_kwargs...)
     n = length(values)
     names = Tuple(Symbol(nameof(m)) for m in metrics)
     out = [fill(NaN, n) for _ in metrics]
@@ -59,21 +66,29 @@ function resilience_along(prob::ODEProblem, set_parameter, values::AbstractVecto
     u = Vector{Float64}(u0)
     for (k, v) in enumerate(values)
         p = set_parameter(prob.p, v)
-        ss = steady_state(prob, u; p = p, t = t, method = method, alg = alg, tol = tol, steady_kwargs...)
+        ss = steady_state(prob, u; p=p, t=t, method=method, alg=alg, tol=tol,
+                          steady_kwargs...)
         equilibria[k] = ss.u
         ss.converged || continue
         converged[k] = true
         u = ss.u
-        J = linearise(prob, u; p = p, t = t, check = false)
+        J = linearise(prob, u; p=p, t=t, check=false)
         stable[k] = isstable(J)
         leading[k] = leading_eigenvalue(J)
         for (i, m) in enumerate(metrics)
             out[i][k] = m(J)
         end
     end
-    return (parameter = collect(values), equilibrium = equilibria, converged = converged, stable = stable,
-            leading = leading, metrics = NamedTuple{names}(Tuple(out)),
-            transition = find_transition(values, converged, stable, leading, complex_tol))
+    return (parameter=collect(values), equilibrium=equilibria, converged=converged,
+            stable=stable,
+            leading=leading, metrics=NamedTuple{names}(Tuple(out)),
+            transition=find_transition(values, converged, stable, leading, complex_tol))
+end
+
+function resilience_along(rhs::Function, u0::AbstractVector, tspan::Tuple{Real,Real}, p,
+                          set_parameter, values::AbstractVector; kwargs...)
+    prob = _ode_from_closure(rhs, u0, tspan, p)
+    return resilience_along(prob, set_parameter, values; kwargs...)
 end
 
 function find_transition(values, converged, stable, leading, complex_tol)
@@ -89,7 +104,7 @@ function find_transition(values, converged, stable, leading, complex_tol)
         else
             (v0 + v1) / 2
         end
-        return (kind = kind, index = k, estimate = estimate)
+        return (kind=kind, index=k, estimate=estimate)
     end
     return nothing
 end

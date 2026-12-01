@@ -163,6 +163,9 @@ end
     cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0; p = prob.p, t = first(prob.tspan),
                p1_init = nothing, p2_init = nothing, tol = 1e-10, maxiters = 60)
         -> (u, p1, p2, converged, residual, iterations)
+    cusp_point(rhs::Function, u0::AbstractVector{<:Real}, tspan::Tuple{Real,Real}, p,
+               p1_idx, p2_idx; kwargs...)
+        -> (u, p1, p2, converged, residual, iterations)
 
 Locate a codimension-2 **cusp bifurcation** in `(p1, p2)` parameter space by solving the
 augmented Newton system ``(f(u, p_1, p_2), \\det J_u, a(u, p_1, p_2)) = 0``, where ``a`` is
@@ -170,7 +173,8 @@ the quadratic fold normal-form coefficient (``f_{uu}/2`` in 1D; ``\\frac{1}{2} w
 D^2 f(u)[v, v]`` in higher dimensions).
 
 `p1_idx` and `p2_idx` may be integer indices (when `p` is an `AbstractVector`) or `Symbol`
-field names (when `p` is a `NamedTuple`).
+field names (when `p` is a `NamedTuple`). The plain-closure form constructs an `ODEProblem`
+from `rhs(u, p, t)` (or in-place `rhs!(du, u, p, t)`), `u0`, `tspan`, and `p`.
 """
 function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real};
                     p=prob.p, t=first(prob.tspan), p1_init=nothing, p2_init=nothing,
@@ -251,9 +255,18 @@ function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real}
             residual=res, iterations=iters)
 end
 
+function cusp_point(rhs::Function, u0::AbstractVector{<:Real},
+                    tspan::Tuple{Real,Real}, p, p1_idx, p2_idx; kwargs...)
+    prob = _ode_from_closure(rhs, u0, tspan, p)
+    return cusp_point(prob, p1_idx, p2_idx, u0; kwargs...)
+end
+
 """
     fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0, p2_range; p = prob.p,
                   t = first(prob.tspan), p1_init = nothing, tol = 1e-10, maxiters = 50)
+        -> (p1, p2, u, converged, quad_coeff, cusps)
+    fold_curve_2d(rhs::Function, u0::AbstractVector{<:Real}, tspan::Tuple{Real,Real}, p,
+                  p1_idx, p2_idx, p2_range::AbstractVector{<:Real}; kwargs...)
         -> (p1, p2, u, converged, quad_coeff, cusps)
 
 Trace a 2D saddle-node (**fold**) bifurcation curve in `(p1, p2)` parameter space across
@@ -264,7 +277,8 @@ F(u, p_1; p_2) = \\begin{pmatrix} f(u, p_1, p_2) \\\\ \\det J_u(u, p_1, p_2) \\e
 ```
 
 with damped Newton iterations using exact `ForwardDiff` Jacobians and warm-started secant
-prediction along `p2_range`.
+prediction along `p2_range`. The plain-closure form constructs an `ODEProblem` from
+`rhs(u, p, t)` (or in-place `rhs!(du, u, p, t)`), `u0`, `tspan`, and `p`.
 
 At each converged fold point, the quadratic normal-form coefficient `quad_coeff`
 (``f_{uu}/2`` in 1D; ``\\frac{1}{2} w^\\top D^2 f[v, v]`` in general) is evaluated; any sign
@@ -352,6 +366,13 @@ function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
     end
 
     return (p1=p1s, p2=p2s, u=us, converged=conv, quad_coeff=quad, cusps=cusps)
+end
+
+function fold_curve_2d(rhs::Function, u0::AbstractVector{<:Real},
+                       tspan::Tuple{Real,Real}, p, p1_idx, p2_idx,
+                       p2_range::AbstractVector{<:Real}; kwargs...)
+    prob = _ode_from_closure(rhs, u0, tspan, p)
+    return fold_curve_2d(prob, p1_idx, p2_idx, u0, p2_range; kwargs...)
 end
 
 """

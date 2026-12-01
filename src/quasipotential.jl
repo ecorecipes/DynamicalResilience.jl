@@ -77,10 +77,17 @@ end
     potential_1d(prob::ODEProblem, xrange; n = 400, p = prob.p, t = first(prob.tspan),
                  sigma = nothing)
         -> (x, U, f, attractors, saddles, barriers, barrier)
+    potential_1d(rhs::Function, u0, tspan::Tuple{Real,Real}, p, xrange; kwargs...)
+        -> (x, U, f, attractors, saddles, barriers, barrier)
+    potential_1d(f::Function, xrange; p = SciMLBase.NullParameters(), t = 0.0, kwargs...)
+        -> (x, U, f, attractors, saddles, barriers, barrier)
 
 Compute the exact 1D potential landscape ``U(x) = -\\int_{x_0}^x f(u)\\,du`` (shifted so
-``\\min U = 0``) for a scalar `ODEProblem` over `xrange` (either a `(xmin, xmax)` tuple
-discretised into `n` points or an explicit grid vector), using composite Simpson integration.
+``\\min U = 0``) for a scalar `ODEProblem` or plain Julia RHS closure over `xrange` (either a
+`(xmin, xmax)` tuple discretised into `n` points or an explicit grid vector), using composite
+Simpson integration. The 2-argument form accepts either a 1-argument scalar function `f(x)`,
+a 3-argument RHS `f(u, p, t)` (scalar or 1-element vector), or an in-place 4-argument RHS
+`f!(du, u, p, t)`.
 
 Equilibria (`f(x*) = 0`) inside `xrange` are located from sign changes and refined by
 safeguarded Newton–bisection, then classified by `f'(x*)`:
@@ -202,6 +209,77 @@ function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
     min_barrier = isempty(barriers) ? NaN : minimum(b.barrier for b in barriers)
     return (x=xs, U=U, f=fs, attractors=attractors, saddles=saddles,
             barriers=barriers, barrier=min_barrier)
+end
+
+@inline _to_vec1(y::AbstractVector) = y
+@inline _to_vec1(y) = [y]
+
+function _potential_1d_ode(rhs::Function, x0::Float64, t0::Float64, t1::Float64, p)
+    if hasmethod(rhs, Tuple{Vector{Float64},Vector{Float64},typeof(p),Float64})
+        return _ode_from_closure(rhs, [x0], (t0, t1), p)
+    end
+    vec_kind = try
+        y = rhs([x0], p, t0)
+        y isa AbstractVector ? :vec : :vec_to_scalar
+    catch err
+        err isa MethodError ? :scalar : rethrow()
+    end
+    if vec_kind === :vec
+        return _ode_from_closure(rhs, [x0], (t0, t1), p)
+    elseif vec_kind === :vec_to_scalar
+        wrapped = let fn = rhs
+            (u, pp, tt) -> [fn(u, pp, tt)]
+        end
+        return _ode_from_closure(wrapped, [x0], (t0, t1), p)
+    else
+        wrapped = let fn = rhs
+            (u, pp, tt) -> _to_vec1(fn(u[1], pp, tt))
+        end
+        return _ode_from_closure(wrapped, [x0], (t0, t1), p)
+    end
+end
+
+function potential_1d(rhs::Function, u0, tspan::Tuple{Real,Real}, p, xrange; kwargs...)
+    prob = if u0 isa Real
+        _potential_1d_ode(rhs, Float64(u0), Float64(tspan[1]), Float64(tspan[2]), p)
+    else
+        _ode_from_closure(rhs, u0, tspan, p)
+    end
+    return potential_1d(prob, xrange; kwargs...)
+end
+
+function potential_1d(f::Function, xrange; p=SciMLBase.NullParameters(), t=0.0, kwargs...)
+    x_probe = if xrange isa Tuple{Real,Real}
+        0.5 * (Float64(xrange[1]) + Float64(xrange[2]))
+    elseif xrange isa AbstractVector{<:Real} && !isempty(xrange)
+        Float64(xrange[cld(length(xrange), 2)])
+    else
+        0.0
+    end
+    t0 = Float64(t)
+    has1_sca = hasmethod(f, Tuple{Float64})
+    has1_vec = hasmethod(f, Tuple{Vector{Float64}})
+    has3 = hasmethod(f, Tuple{Vector{Float64},typeof(p),Float64}) ||
+           hasmethod(f, Tuple{Float64,typeof(p),Float64})
+    has4 = hasmethod(f, Tuple{Vector{Float64},Vector{Float64},typeof(p),Float64})
+
+    prob = if (p !== SciMLBase.NullParameters() && (has3 || has4)) ||
+              (!(has1_sca || has1_vec) && (has3 || has4))
+        _potential_1d_ode(f, x_probe, t0, t0 + 1.0, p)
+    elseif has1_sca
+        wrapped = let fn = f
+            (u, _p, _t) -> _to_vec1(fn(u[1]))
+        end
+        _ode_from_closure(wrapped, [x_probe], (t0, t0 + 1.0), p)
+    elseif has1_vec
+        wrapped = let fn = f
+            (u, _p, _t) -> _to_vec1(fn(u))
+        end
+        _ode_from_closure(wrapped, [x_probe], (t0, t0 + 1.0), p)
+    else
+        throw(ArgumentError("potential_1d expects a callable f(x), f(u, p, t), or f!(du, u, p, t)"))
+    end
+    return potential_1d(prob, xrange; p=p, t=t, kwargs...)
 end
 
 # ─── Geometric Minimum Action Method (gMAM; Heymann & Vanden-Eijnden 2008) ────

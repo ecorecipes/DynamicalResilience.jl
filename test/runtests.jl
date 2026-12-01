@@ -1,7 +1,7 @@
 using DynamicalResilience
 using LinearAlgebra
 using OrdinaryDiffEqTsit5: Tsit5
-using SciMLBase: ODEProblem
+using SciMLBase: SciMLBase, ODEProblem
 using Statistics: median
 using Test
 
@@ -18,6 +18,7 @@ using Test
     include("test_tipping.jl")
     include("test_spatial_ews.jl")
     include("test_decision_interface.jl")
+    include("test_closures.jl")
     include("test_validation.jl")
     include("test_docstrings.jl")
     include("test_aqua.jl")

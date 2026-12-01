@@ -22,6 +22,12 @@ computes univariate, multivariate, and spatial early-warning signals:
 No ODE solver is a dependency. Functions that integrate take the algorithm as `alg`, for
 example `Tsit5()` from OrdinaryDiffEqTsit5 or `EM()` from StochasticDiffEq.
 
+[`steady_state`](@ref), [`resilience_along`](@ref), [`basin_stability`](@ref),
+[`potential_1d`](@ref), [`fold_curve_2d`](@ref), and [`cusp_point`](@ref) also accept plain
+Julia RHS closures directly without manually constructing an `ODEProblem` (and
+`potential_1d(f, xrange)` additionally accepts a scalar 1-argument `f(x)` or 3-argument
+`f(u, p, t)`).
+
 ## Example: approaching a fold and tracing a 2D cusp
 
 As a parameter brings a stable equilibrium towards a fold (saddle-node) bifurcation, its
