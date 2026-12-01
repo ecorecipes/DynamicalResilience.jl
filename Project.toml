@@ -20,7 +20,7 @@ ResilienceCore = {rev = "main", url = "https://github.com/ecorecipes/ResilienceC
 Aqua = "0.8"
 EcologicalInterfaces = "0.1"
 ForwardDiff = "0.10, 1"
-JSON = "1"
+JSON = "0.21, 1"
 LinearAlgebra = "1"
 OrdinaryDiffEqFunctionMap = "2"
 OrdinaryDiffEqTsit5 = "2"
