@@ -25,8 +25,10 @@ its equilibrium is found with [`steady_state`](@ref), linearised with Resilience
   taken over the draws with a converged, *stable* equilibrium only. If no draw is stable, they
   are `NaN`.
 """
-function metrics_over(build, draws; u0 = nothing, metrics = (resilience, reactivity),
-                      quantiles = (0.025, 0.5, 0.975), warm_start::Bool = true, t = nothing, steady_kwargs...)
+function metrics_over(
+        build, draws; u0 = nothing, metrics = (resilience, reactivity),
+        quantiles = (0.025, 0.5, 0.975), warm_start::Bool = true, t = nothing, steady_kwargs...
+    )
     ds = collect(draws)
     n = length(ds)
     names = Tuple(Symbol(nameof(m)) for m in metrics)
@@ -61,8 +63,10 @@ function metrics_over(build, draws; u0 = nothing, metrics = (resilience, reactiv
         isempty(kept) ? fill(NaN, length(probabilities)) : quantile(kept, probabilities)
     end
     nc, ns = count(converged), count(stable)
-    return (equilibrium = equilibria, converged = converged, stable = stable,
-            metrics = NamedTuple{names}(Tuple(values)), quantiles = NamedTuple{names}(Tuple(summary)),
-            probabilities = probabilities, n = n, n_converged = nc, n_stable = ns, n_unconverged = n - nc,
-            n_unstable = nc - ns)
+    return (
+        equilibrium = equilibria, converged = converged, stable = stable,
+        metrics = NamedTuple{names}(Tuple(values)), quantiles = NamedTuple{names}(Tuple(summary)),
+        probabilities = probabilities, n = n, n_converged = nc, n_stable = ns, n_unconverged = n - nc,
+        n_unstable = nc - ns,
+    )
 end

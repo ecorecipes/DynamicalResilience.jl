@@ -24,30 +24,44 @@ from `u0`.
 `converged` is true when the residual `‖f(u)‖∞` is at most `tol · max(1, ‖u‖∞)`. `solve_kwargs`
 are passed to `solve` for `:integrate`.
 """
-function steady_state(prob::ODEProblem, u0::AbstractVector=prob.u0; p=prob.p,
-                      t=first(prob.tspan),
-                      method::Symbol=:newton, alg=nothing, tol::Real=1e-10,
-                      maxiters::Integer=100,
-                      tmax::Real=1e4, solve_kwargs...)
+function steady_state(
+        prob::ODEProblem, u0::AbstractVector = prob.u0; p = prob.p,
+        t = first(prob.tspan),
+        method::Symbol = :newton, alg = nothing, tol::Real = 1.0e-10,
+        maxiters::Integer = 100,
+        tmax::Real = 1.0e4, solve_kwargs...
+    )
     if method === :integrate
         alg === nothing &&
-            throw(ArgumentError("method = :integrate needs an ODE algorithm: pass `alg`, " *
-                                "for example `alg = Tsit5()`"))
-        sol = SciMLBase.solve(remake(prob; u0=Vector{Float64}(u0), p=p,
-                                     tspan=(t, t + tmax)), alg;
-                              save_everystep=false, solve_kwargs...)
+            throw(
+            ArgumentError(
+                "method = :integrate needs an ODE algorithm: pass `alg`, " *
+                    "for example `alg = Tsit5()`"
+            )
+        )
+        sol = SciMLBase.solve(
+            remake(
+                prob; u0 = Vector{Float64}(u0), p = p,
+                tspan = (t, t + tmax)
+            ), alg;
+            save_everystep = false, solve_kwargs...
+        )
         start = Vector{Float64}(sol.u[end])
         res = newton(prob, start, p, t, tol, maxiters)
-        return (u=res.u, converged=res.converged, residual=res.residual,
-                iterations=res.iterations)
+        return (
+            u = res.u, converged = res.converged, residual = res.residual,
+            iterations = res.iterations,
+        )
     elseif method === :newton
         return newton(prob, Vector{Float64}(u0), p, t, tol, maxiters)
     end
     return throw(ArgumentError("method must be :newton or :integrate, got :$method"))
 end
 
-function steady_state(rhs::Function, u0::AbstractVector, tspan::Tuple{Real,Real},
-                      p=SciMLBase.NullParameters(); kwargs...)
+function steady_state(
+        rhs::Function, u0::AbstractVector, tspan::Tuple{Real, Real},
+        p = SciMLBase.NullParameters(); kwargs...
+    )
     prob = _ode_from_closure(rhs, u0, tspan, p)
     return steady_state(prob, u0; kwargs...)
 end
@@ -57,14 +71,14 @@ function newton(prob, u::Vector{Float64}, p, t, tol, maxiters)
     f = rhs(prob, u, p, t)
     r = norm(f, Inf)
     for k in 1:maxiters
-        converged(u, r) && return (u=u, converged=true, residual=r, iterations=k - 1)
+        converged(u, r) && return (u = u, converged = true, residual = r, iterations = k - 1)
         J = rhs_jacobian(prob, u, p, t)
         step = try
             J \ f
         catch
-            return (u=u, converged=false, residual=r, iterations=k)
+            return (u = u, converged = false, residual = r, iterations = k)
         end
-        all(isfinite, step) || return (u=u, converged=false, residual=r, iterations=k)
+        all(isfinite, step) || return (u = u, converged = false, residual = r, iterations = k)
         λ = 1.0
         accepted = false
         for _ in 1:30                                   # backtracking: halve until the residual falls
@@ -77,9 +91,9 @@ function newton(prob, u::Vector{Float64}, p, t, tol, maxiters)
             end
             λ /= 2
         end
-        accepted || return (u=u, converged=converged(u, r), residual=r, iterations=k)
+        accepted || return (u = u, converged = converged(u, r), residual = r, iterations = k)
     end
-    return (u=u, converged=converged(u, r), residual=r, iterations=maxiters)
+    return (u = u, converged = converged(u, r), residual = r, iterations = maxiters)
 end
 
 """
@@ -96,10 +110,12 @@ A fixed point `u` of the discrete-time map of `prob` (`f(u, p, t) = u`), started
 
 The returned fields match the ODE method; `residual` is `‖f(u) − u‖∞`.
 """
-function steady_state(prob::SciMLBase.DiscreteProblem, u0::AbstractVector=prob.u0; p=prob.p,
-                      t=first(prob.tspan), method::Symbol=:newton, tol::Real=1e-10,
-                      maxiters::Integer=100,
-                      iterations::Integer=10_000, h::Real=1e-6)
+function steady_state(
+        prob::SciMLBase.DiscreteProblem, u0::AbstractVector = prob.u0; p = prob.p,
+        t = first(prob.tspan), method::Symbol = :newton, tol::Real = 1.0e-10,
+        maxiters::Integer = 100,
+        iterations::Integer = 10_000, h::Real = 1.0e-6
+    )
     F(x) = rhs(prob, x, p, t)
     start = Vector{Float64}(u0)
     if method === :iterate
@@ -113,7 +129,7 @@ function steady_state(prob::SciMLBase.DiscreteProblem, u0::AbstractVector=prob.u
     elseif method !== :newton
         throw(ArgumentError("method must be :newton or :iterate, got :$method"))
     end
-    fp = fixed_point(F, start; tol=tol, maxiters=maxiters, h=h)
+    fp = fixed_point(F, start; tol = tol, maxiters = maxiters, h = h)
     residual = norm(F(fp.u) .- fp.u, Inf)
-    return (u=fp.u, converged=fp.converged, residual=residual, iterations=fp.iterations)
+    return (u = fp.u, converged = fp.converged, residual = residual, iterations = fp.iterations)
 end

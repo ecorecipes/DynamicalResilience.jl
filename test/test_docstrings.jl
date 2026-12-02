@@ -1,4 +1,4 @@
-function owned_undocumented(M; allow=Symbol[])
+function owned_undocumented(M; allow = Symbol[])
     return filter(n -> Base.which(M, n) === M && n ∉ allow, Base.Docs.undocumented_names(M))
 end
 

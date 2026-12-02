@@ -21,9 +21,11 @@ disease-free equilibrium is locally stable when `R0 < 1` and unstable when `R0 >
 uninfected subsystem is stable at `dfe` (the conditions of the theorem). `check` verifies that
 `dfe` is an equilibrium (`‖f(dfe)‖∞ ≤ tol · max(1, ‖dfe‖∞)`) and that `new_infections(dfe) = 0`.
 """
-function reproduction_number(prob::ODEProblem, dfe::AbstractVector; infected::AbstractVector{<:Integer},
-                             new_infections, p = prob.p, t = first(prob.tspan), check::Bool = true,
-                             tol::Real = 1e-8)
+function reproduction_number(
+        prob::ODEProblem, dfe::AbstractVector; infected::AbstractVector{<:Integer},
+        new_infections, p = prob.p, t = first(prob.tspan), check::Bool = true,
+        tol::Real = 1.0e-8
+    )
     x = Vector{Float64}(dfe)
     idx = collect(Int, infected)
     isempty(idx) && throw(ArgumentError("`infected` must list at least one state"))

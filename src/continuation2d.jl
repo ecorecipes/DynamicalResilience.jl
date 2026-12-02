@@ -37,8 +37,8 @@ function _det_ad(M::AbstractMatrix{T}) where {T}
         return M[1, 1] * M[2, 2] - M[1, 2] * M[2, 1]
     elseif n == 3
         return M[1, 1] * (M[2, 2] * M[3, 3] - M[2, 3] * M[3, 2]) -
-               M[1, 2] * (M[2, 1] * M[3, 3] - M[2, 3] * M[3, 1]) +
-               M[1, 3] * (M[2, 1] * M[3, 2] - M[2, 2] * M[3, 1])
+            M[1, 2] * (M[2, 1] * M[3, 3] - M[2, 3] * M[3, 1]) +
+            M[1, 3] * (M[2, 1] * M[3, 2] - M[2, 2] * M[3, 1])
     end
     # Gaussian elimination with partial pivoting based on primal magnitude.
     A = Matrix{T}(M)
@@ -90,7 +90,7 @@ function _jac_ad(prob::ODEProblem, u::AbstractVector{T}, p, t) where {T}
 end
 
 # Generic damped Newton solver on G(z) = 0 with exact ForwardDiff Jacobian.
-function _newton_system(G, z0::Vector{Float64}; tol::Float64=1e-12, maxiters::Int=50)
+function _newton_system(G, z0::Vector{Float64}; tol::Float64 = 1.0e-12, maxiters::Int = 50)
     z = copy(z0)
     f = G(z)
     r = norm(f, Inf)
@@ -99,15 +99,19 @@ function _newton_system(G, z0::Vector{Float64}; tol::Float64=1e-12, maxiters::In
         step = try
             J \ f
         catch
-            return (z=z, converged=r <= tol * max(1.0, norm(z, Inf)), residual=r,
-                    iterations=k)
+            return (
+                z = z, converged = r <= tol * max(1.0, norm(z, Inf)), residual = r,
+                iterations = k,
+            )
         end
         all(isfinite, step) ||
-            return (z=z, converged=r <= tol * max(1.0, norm(z, Inf)), residual=r,
-                    iterations=k)
+            return (
+            z = z, converged = r <= tol * max(1.0, norm(z, Inf)), residual = r,
+            iterations = k,
+        )
         if r <= tol * max(1.0, norm(z, Inf)) &&
-           norm(step, Inf) <= tol * max(1.0, norm(z, Inf))
-            return (z=z, converged=true, residual=r, iterations=k - 1)
+                norm(step, Inf) <= tol * max(1.0, norm(z, Inf))
+            return (z = z, converged = true, residual = r, iterations = k - 1)
         end
         λ = 1.0
         accepted = false
@@ -122,24 +126,34 @@ function _newton_system(G, z0::Vector{Float64}; tol::Float64=1e-12, maxiters::In
             λ *= 0.5
         end
         if accepted && r <= tol * max(1.0, norm(z, Inf)) &&
-           λ * norm(step, Inf) <= tol * max(1.0, norm(z, Inf))
-            return (z=z, converged=true, residual=r, iterations=k)
+                λ * norm(step, Inf) <= tol * max(1.0, norm(z, Inf))
+            return (z = z, converged = true, residual = r, iterations = k)
         end
-        accepted || return (z=z, converged=r <= tol * max(1.0, norm(z, Inf)),
-                residual=r, iterations=k)
+        accepted || return (
+            z = z, converged = r <= tol * max(1.0, norm(z, Inf)),
+            residual = r, iterations = k,
+        )
     end
-    return (z=z, converged=r <= tol * max(1.0, norm(z, Inf)), residual=r,
-            iterations=maxiters)
+    return (
+        z = z, converged = r <= tol * max(1.0, norm(z, Inf)), residual = r,
+        iterations = maxiters,
+    )
 end
 
 # Fold normal-form quadratic coefficient a = (1/2) wᵀ D²f(u)[v, v] (in 1D: f_uu / 2).
 function _fold_quadratic_coeff(prob::ODEProblem, u::Vector{Float64}, p, t)
     n = length(u)
     if n == 1
-        fuu = ForwardDiff.derivative(s -> ForwardDiff.derivative(x -> _rhs_generic(prob,
-                                                                                   [x], p,
-                                                                                   t)[1], s),
-                                     u[1])
+        fuu = ForwardDiff.derivative(
+            s -> ForwardDiff.derivative(
+                x -> _rhs_generic(
+                    prob,
+                    [x], p,
+                    t
+                )[1], s
+            ),
+            u[1]
+        )
         return 0.5 * Float64(fuu)
     end
     J = rhs_jacobian(prob, u, p, t)
@@ -147,15 +161,23 @@ function _fold_quadratic_coeff(prob::ODEProblem, u::Vector{Float64}, p, t)
     v = Vector{Float64}(F.V[:, end])
     w = Vector{Float64}(F.U[:, end])
     wv = sum(w .* v)
-    if abs(wv) > 1e-12
+    if abs(wv) > 1.0e-12
         w ./= wv
     end
-    d2 = ForwardDiff.derivative(s -> ForwardDiff.derivative(τ -> sum(w .*
-                                                                     _rhs_generic(prob,
-                                                                                  u .+
-                                                                                  τ .* v, p,
-                                                                                  t)), s),
-                                0.0)
+    d2 = ForwardDiff.derivative(
+        s -> ForwardDiff.derivative(
+            τ -> sum(
+                w .*
+                    _rhs_generic(
+                    prob,
+                    u .+
+                        τ .* v, p,
+                    t
+                )
+            ), s
+        ),
+        0.0
+    )
     return 0.5 * Float64(d2)
 end
 
@@ -176,9 +198,11 @@ D^2 f(u)[v, v]`` in higher dimensions).
 field names (when `p` is a `NamedTuple`). The plain-closure form constructs an `ODEProblem`
 from `rhs(u, p, t)` (or in-place `rhs!(du, u, p, t)`), `u0`, `tspan`, and `p`.
 """
-function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real};
-                    p=prob.p, t=first(prob.tspan), p1_init=nothing, p2_init=nothing,
-                    tol::Real=1e-10, maxiters::Integer=60)
+function cusp_point(
+        prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real};
+        p = prob.p, t = first(prob.tspan), p1_init = nothing, p2_init = nothing,
+        tol::Real = 1.0e-10, maxiters::Integer = 60
+    )
     n = length(u0)
     p1_0 = p1_init === nothing ? _get_param(p, p1_idx) : Float64(p1_init)
     p2_0 = p2_init === nothing ? _get_param(p, p2_idx) : Float64(p2_init)
@@ -191,18 +215,26 @@ function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real}
                 pcur = _set_param(_set_param(p, p1_idx, p1v), p2_idx, p2v)
                 fval = _rhs_generic(prob, [u1], pcur, t)[1]
                 fu = ForwardDiff.derivative(x -> _rhs_generic(prob, [x], pcur, t)[1], u1)
-                fuu = ForwardDiff.derivative(s -> ForwardDiff.derivative(x -> _rhs_generic(prob,
-                                                                                           [x],
-                                                                                           pcur,
-                                                                                           t)[1],
-                                                                         s),
-                                             u1)
+                fuu = ForwardDiff.derivative(
+                    s -> ForwardDiff.derivative(
+                        x -> _rhs_generic(
+                            prob,
+                            [x],
+                            pcur,
+                            t
+                        )[1],
+                        s
+                    ),
+                    u1
+                )
                 return [fval, fu, fuu]
             end
         end
-        sol = _newton_system(H, z0; tol=Float64(tol), maxiters=Int(maxiters))
-        return (u=[sol.z[1]], p1=sol.z[2], p2=sol.z[3], converged=sol.converged,
-                residual=sol.residual, iterations=sol.iterations)
+        sol = _newton_system(H, z0; tol = Float64(tol), maxiters = Int(maxiters))
+        return (
+            u = [sol.z[1]], p1 = sol.z[2], p2 = sol.z[3], converged = sol.converged,
+            residual = sol.residual, iterations = sol.iterations,
+        )
     end
 
     # General n-D cusp via bordered null-vector normal-form system:
@@ -220,10 +252,10 @@ function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real}
         v = Vector{Float64}(F.V[:, end])
         w = Vector{Float64}(F.U[:, end])
         wv = sum(w .* v)
-        abs(wv) > 1e-12 && (w ./= wv)
+        abs(wv) > 1.0e-12 && (w ./= wv)
 
         H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, t = t, n = n, v = v,
-            w = w
+                w = w
 
             function (zvec)
                 uv = zvec[1:n]
@@ -232,18 +264,26 @@ function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real}
                 fv = _rhs_generic(prob, uv, pc, t)
                 Jv = _jac_ad(prob, uv, pc, t)
                 dJ = _det_ad(Jv)
-                d2 = ForwardDiff.derivative(s -> ForwardDiff.derivative(τ -> sum(w .*
-                                                                                 _rhs_generic(prob,
-                                                                                              uv .+
-                                                                                              τ .*
-                                                                                              v,
-                                                                                              pc,
-                                                                                              t)),
-                                                                        s), 0.0)
+                d2 = ForwardDiff.derivative(
+                    s -> ForwardDiff.derivative(
+                        τ -> sum(
+                            w .*
+                                _rhs_generic(
+                                prob,
+                                uv .+
+                                    τ .*
+                                    v,
+                                pc,
+                                t
+                            )
+                        ),
+                        s
+                    ), 0.0
+                )
                 return vcat(fv, dJ, d2)
             end
         end
-        sol = _newton_system(H, z; tol=Float64(tol), maxiters=10)
+        sol = _newton_system(H, z; tol = Float64(tol), maxiters = 10)
         z = sol.z
         res = sol.residual
         if sol.converged
@@ -251,12 +291,16 @@ function cusp_point(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real}
             break
         end
     end
-    return (u=z[1:n], p1=z[n + 1], p2=z[n + 2], converged=converged,
-            residual=res, iterations=iters)
+    return (
+        u = z[1:n], p1 = z[n + 1], p2 = z[n + 2], converged = converged,
+        residual = res, iterations = iters,
+    )
 end
 
-function cusp_point(rhs::Function, u0::AbstractVector{<:Real},
-                    tspan::Tuple{Real,Real}, p, p1_idx, p2_idx; kwargs...)
+function cusp_point(
+        rhs::Function, u0::AbstractVector{<:Real},
+        tspan::Tuple{Real, Real}, p, p1_idx, p2_idx; kwargs...
+    )
     prob = _ode_from_closure(rhs, u0, tspan, p)
     return cusp_point(prob, p1_idx, p2_idx, u0; kwargs...)
 end
@@ -284,10 +328,12 @@ At each converged fold point, the quadratic normal-form coefficient `quad_coeff`
 (``f_{uu}/2`` in 1D; ``\\frac{1}{2} w^\\top D^2 f[v, v]`` in general) is evaluated; any sign
 change is refined via [`cusp_point`](@ref) and returned in `cusps`.
 """
-function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
-                       p2_range::AbstractVector{<:Real}; p=prob.p,
-                       t=first(prob.tspan), p1_init=nothing, tol::Real=1e-10,
-                       maxiters::Integer=50)
+function fold_curve_2d(
+        prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
+        p2_range::AbstractVector{<:Real}; p = prob.p,
+        t = first(prob.tspan), p1_init = nothing, tol::Real = 1.0e-10,
+        maxiters::Integer = 50
+    )
     isempty(p2_range) && throw(ArgumentError("p2_range must be non-empty"))
     n = length(u0)
     p2s = collect(Float64, p2_range)
@@ -315,7 +361,7 @@ function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
         end
 
         G = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, p2v = p2v, t = t,
-            n = n
+                n = n
 
             function (z)
                 uv = z[1:n]
@@ -327,10 +373,10 @@ function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
             end
         end
 
-        sol = _newton_system(G, z_start; tol=Float64(tol), maxiters=Int(maxiters))
+        sol = _newton_system(G, z_start; tol = Float64(tol), maxiters = Int(maxiters))
         if !sol.converged && n_conv_run >= 2
             # Retry without secant extrapolation if the predictor overshot.
-            sol = _newton_system(G, z_prev; tol=Float64(tol), maxiters=Int(maxiters))
+            sol = _newton_system(G, z_prev; tol = Float64(tol), maxiters = Int(maxiters))
         end
 
         us[k] = sol.z[1:n]
@@ -349,8 +395,10 @@ function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
 
     # Detect and refine cusp bifurcations where quad_coeff changes sign across consecutive
     # converged fold points.
-    CuspT = NamedTuple{(:u, :p1, :p2, :converged, :residual, :iterations),
-                       Tuple{Vector{Float64},Float64,Float64,Bool,Float64,Int}}
+    CuspT = NamedTuple{
+        (:u, :p1, :p2, :converged, :residual, :iterations),
+        Tuple{Vector{Float64}, Float64, Float64, Bool, Float64, Int},
+    }
     cusps = CuspT[]
     conv_idx = findall(i -> conv[i] && isfinite(quad[i]), 1:m)
     for j in 1:(length(conv_idx) - 1)
@@ -359,18 +407,22 @@ function fold_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
             u_g = 0.5 .* (us[k1] .+ us[k2])
             p1_g = 0.5 * (p1s[k1] + p1s[k2])
             p2_g = 0.5 * (p2s[k1] + p2s[k2])
-            cp = cusp_point(prob, p1_idx, p2_idx, u_g; p=p, t=t,
-                            p1_init=p1_g, p2_init=p2_g, tol=tol)
+            cp = cusp_point(
+                prob, p1_idx, p2_idx, u_g; p = p, t = t,
+                p1_init = p1_g, p2_init = p2_g, tol = tol
+            )
             cp.converged && push!(cusps, cp)
         end
     end
 
-    return (p1=p1s, p2=p2s, u=us, converged=conv, quad_coeff=quad, cusps=cusps)
+    return (p1 = p1s, p2 = p2s, u = us, converged = conv, quad_coeff = quad, cusps = cusps)
 end
 
-function fold_curve_2d(rhs::Function, u0::AbstractVector{<:Real},
-                       tspan::Tuple{Real,Real}, p, p1_idx, p2_idx,
-                       p2_range::AbstractVector{<:Real}; kwargs...)
+function fold_curve_2d(
+        rhs::Function, u0::AbstractVector{<:Real},
+        tspan::Tuple{Real, Real}, p, p1_idx, p2_idx,
+        p2_range::AbstractVector{<:Real}; kwargs...
+    )
     prob = _ode_from_closure(rhs, u0, tspan, p)
     return fold_curve_2d(prob, p1_idx, p2_idx, u0, p2_range; kwargs...)
 end
@@ -394,10 +446,12 @@ A converged point is a genuine Hopf bifurcation when ``\\det J_u > 0`` (`is_hopf
 with angular frequency ``\\omega = \\sqrt{\\det J_u}`` (`frequency`), whereas ``\\det J_u < 0``
 corresponds to a neutral saddle.
 """
-function hopf_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
-                       p2_range::AbstractVector{<:Real}; p=prob.p,
-                       t=first(prob.tspan), p1_init=nothing, tol::Real=1e-10,
-                       maxiters::Integer=50)
+function hopf_curve_2d(
+        prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
+        p2_range::AbstractVector{<:Real}; p = prob.p,
+        t = first(prob.tspan), p1_init = nothing, tol::Real = 1.0e-10,
+        maxiters::Integer = 50
+    )
     length(u0) == 2 ||
         throw(ArgumentError("hopf_curve_2d requires a 2D ODE system, got $(length(u0))D"))
     isempty(p2_range) && throw(ArgumentError("p2_range must be non-empty"))
@@ -438,9 +492,9 @@ function hopf_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
             end
         end
 
-        sol = _newton_system(H, z_start; tol=Float64(tol), maxiters=Int(maxiters))
+        sol = _newton_system(H, z_start; tol = Float64(tol), maxiters = Int(maxiters))
         if !sol.converged && n_conv_run >= 2
-            sol = _newton_system(H, z_prev; tol=Float64(tol), maxiters=Int(maxiters))
+            sol = _newton_system(H, z_prev; tol = Float64(tol), maxiters = Int(maxiters))
         end
 
         us[k] = sol.z[1:2]
@@ -465,6 +519,8 @@ function hopf_curve_2d(prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Re
         end
     end
 
-    return (p1=p1s, p2=p2s, u=us, converged=conv, is_hopf=is_hopf,
-            frequency=freq, det_J=detJ)
+    return (
+        p1 = p1s, p2 = p2s, u = us, converged = conv, is_hopf = is_hopf,
+        frequency = freq, det_J = detJ,
+    )
 end

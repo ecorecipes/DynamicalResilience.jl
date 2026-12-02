@@ -1,26 +1,28 @@
 # Rate-induced (R-) tipping and noise-induced (N-) tipping analysis
 # (Wieczorek et al. 2011; Ashwin et al. 2012).
 
-function _eval_rate_run(prob_fn, rate::Real, u0, tspan, alg, tipped_pred,
-                        tipped_on_failure::Bool, solve_kwargs)
+function _eval_rate_run(
+        prob_fn, rate::Real, u0, tspan, alg, tipped_pred,
+        tipped_on_failure::Bool, solve_kwargs
+    )
     prob = prob_fn(float(rate))
     if u0 !== nothing || tspan !== nothing
         kw = NamedTuple()
         if u0 !== nothing
-            kw = merge(kw, (u0=collect(Float64, u0),))
+            kw = merge(kw, (u0 = collect(Float64, u0),))
         end
         if tspan !== nothing
-            kw = merge(kw, (tspan=(Float64(tspan[1]), Float64(tspan[2])),))
+            kw = merge(kw, (tspan = (Float64(tspan[1]), Float64(tspan[2])),))
         end
         prob = remake(prob; kw...)
     end
-    sol = SciMLBase.solve(prob, alg; save_everystep=false, solve_kwargs...)
+    sol = SciMLBase.solve(prob, alg; save_everystep = false, solve_kwargs...)
     ok_rc = SciMLBase.successful_retcode(sol)
     u_end = collect(Float64, sol.u[end])
     if !ok_rc || any(!isfinite, u_end)
-        return (tipped=tipped_on_failure, final_state=u_end, retcode=sol.retcode)
+        return (tipped = tipped_on_failure, final_state = u_end, retcode = sol.retcode)
     end
-    return (tipped=Bool(tipped_pred(u_end)), final_state=u_end, retcode=sol.retcode)
+    return (tipped = Bool(tipped_pred(u_end)), final_state = u_end, retcode = sol.retcode)
 end
 
 """
@@ -46,9 +48,11 @@ Returns:
   (`nothing` if no such transition occurred on the grid), suitable as input to
   [`critical_tipping_rate`](@ref).
 """
-function rate_tipping_scan(prob_fn, rates::AbstractVector{<:Real}; u0=nothing,
-                           tspan=nothing, alg, tipped_pred,
-                           tipped_on_failure::Bool=true, solve_kwargs...)
+function rate_tipping_scan(
+        prob_fn, rates::AbstractVector{<:Real}; u0 = nothing,
+        tspan = nothing, alg, tipped_pred,
+        tipped_on_failure::Bool = true, solve_kwargs...
+    )
     isempty(rates) && throw(ArgumentError("rates must be non-empty"))
     rs = collect(Float64, rates)
     n = length(rs)
@@ -56,8 +60,10 @@ function rate_tipping_scan(prob_fn, rates::AbstractVector{<:Real}; u0=nothing,
     final_states = Vector{Vector{Float64}}(undef, n)
     retcodes = Vector{Any}(undef, n)
     for k in 1:n
-        res = _eval_rate_run(prob_fn, rs[k], u0, tspan, alg, tipped_pred, tipped_on_failure,
-                             solve_kwargs)
+        res = _eval_rate_run(
+            prob_fn, rs[k], u0, tspan, alg, tipped_pred, tipped_on_failure,
+            solve_kwargs
+        )
         tipped[k] = res.tipped
         final_states[k] = res.final_state
         retcodes[k] = res.retcode
@@ -69,8 +75,10 @@ function rate_tipping_scan(prob_fn, rates::AbstractVector{<:Real}; u0=nothing,
             break
         end
     end
-    return (rates=rs, tipped=tipped, final_states=final_states, retcodes=retcodes,
-            critical_rate_bracket=bracket)
+    return (
+        rates = rs, tipped = tipped, final_states = final_states, retcodes = retcodes,
+        critical_rate_bracket = bracket,
+    )
 end
 
 """
@@ -83,39 +91,49 @@ Locate the critical R-tipping rate ``r_c \\in [r_{\\text{low}}, r_{\\text{high}}
 bisection, where `r_low` does not tip (`!tipped_pred`) and `r_high` tips (`tipped_pred`).
 Stop when `hi - lo <= tol * max(1, abs(hi))` or after `maxiters` bisection steps.
 """
-function critical_tipping_rate(prob_fn, r_low::Real, r_high::Real; u0=nothing,
-                               tspan=nothing, alg, tipped_pred, tol::Real=1e-4,
-                               maxiters::Integer=50, tipped_on_failure::Bool=true,
-                               solve_kwargs...)
+function critical_tipping_rate(
+        prob_fn, r_low::Real, r_high::Real; u0 = nothing,
+        tspan = nothing, alg, tipped_pred, tol::Real = 1.0e-4,
+        maxiters::Integer = 50, tipped_on_failure::Bool = true,
+        solve_kwargs...
+    )
     lo, hi = Float64(r_low), Float64(r_high)
     hi > lo || throw(ArgumentError("r_high must exceed r_low, got ($lo, $hi)"))
     tol > 0 || throw(ArgumentError("tol must be positive, got $tol"))
 
-    t_lo = _eval_rate_run(prob_fn, lo, u0, tspan, alg, tipped_pred, tipped_on_failure,
-                          solve_kwargs).tipped
-    t_hi = _eval_rate_run(prob_fn, hi, u0, tspan, alg, tipped_pred, tipped_on_failure,
-                          solve_kwargs).tipped
+    t_lo = _eval_rate_run(
+        prob_fn, lo, u0, tspan, alg, tipped_pred, tipped_on_failure,
+        solve_kwargs
+    ).tipped
+    t_hi = _eval_rate_run(
+        prob_fn, hi, u0, tspan, alg, tipped_pred, tipped_on_failure,
+        solve_kwargs
+    ).tipped
     if t_lo || !t_hi
-        return (rate=NaN, bracket=(lo, hi), converged=false, iterations=0)
+        return (rate = NaN, bracket = (lo, hi), converged = false, iterations = 0)
     end
 
     iters = 0
     for k in 1:Int(maxiters)
         iters = k
         mid = 0.5 * (lo + hi)
-        t_mid = _eval_rate_run(prob_fn, mid, u0, tspan, alg, tipped_pred, tipped_on_failure,
-                               solve_kwargs).tipped
+        t_mid = _eval_rate_run(
+            prob_fn, mid, u0, tspan, alg, tipped_pred, tipped_on_failure,
+            solve_kwargs
+        ).tipped
         if t_mid
             hi = mid
         else
             lo = mid
         end
         if hi - lo <= tol * max(1.0, abs(hi))
-            return (rate=0.5 * (lo + hi), bracket=(lo, hi), converged=true,
-                    iterations=iters)
+            return (
+                rate = 0.5 * (lo + hi), bracket = (lo, hi), converged = true,
+                iterations = iters,
+            )
         end
     end
-    return (rate=0.5 * (lo + hi), bracket=(lo, hi), converged=false, iterations=iters)
+    return (rate = 0.5 * (lo + hi), bracket = (lo, hi), converged = false, iterations = iters)
 end
 
 function _scale_sde_noise(sde_prob, σ::Float64)
@@ -129,14 +147,18 @@ function _scale_sde_noise(sde_prob, σ::Float64)
                 return du
             end
         end
-        return SciMLBase.SDEProblem(f_raw, g_scaled!, copy(sde_prob.u0), sde_prob.tspan,
-                                    sde_prob.p)
+        return SciMLBase.SDEProblem(
+            f_raw, g_scaled!, copy(sde_prob.u0), sde_prob.tspan,
+            sde_prob.p
+        )
     else
         g_scaled = let g_orig = g_orig, σ = σ
             (u, p, t) -> σ .* g_orig(u, p, t)
         end
-        return SciMLBase.SDEProblem(f_raw, g_scaled, copy(sde_prob.u0), sde_prob.tspan,
-                                    sde_prob.p)
+        return SciMLBase.SDEProblem(
+            f_raw, g_scaled, copy(sde_prob.u0), sde_prob.tspan,
+            sde_prob.p
+        )
     end
 end
 
@@ -167,12 +189,14 @@ Returns:
   `1 / σ²` across noise levels with at least 3 escapes; under Freidlin–Wentzell theory,
   `kramers_slope` estimates the quasipotential barrier ``V = 2\\,\\Delta U``.
 """
-function noise_tipping_probability(sde_prob, sigmas::AbstractVector{<:Real};
-                                   n_trials::Integer=200, tspan=sde_prob.tspan, alg,
-                                   tipped_pred, set_sigma=nothing,
-                                   check_dt::Union{Nothing,Real}=nothing,
-                                   rng::AbstractRNG=Random.default_rng(),
-                                   solve_kwargs...)
+function noise_tipping_probability(
+        sde_prob, sigmas::AbstractVector{<:Real};
+        n_trials::Integer = 200, tspan = sde_prob.tspan, alg,
+        tipped_pred, set_sigma = nothing,
+        check_dt::Union{Nothing, Real} = nothing,
+        rng::AbstractRNG = Random.default_rng(),
+        solve_kwargs...
+    )
     isempty(sigmas) && throw(ArgumentError("sigmas must be non-empty"))
     n_tr = Int(n_trials)
     n_tr >= 1 || throw(ArgumentError("n_trials must be at least 1, got $n_tr"))
@@ -196,8 +220,8 @@ function noise_tipping_probability(sde_prob, sigmas::AbstractVector{<:Real};
 
     for (idx, σ) in enumerate(sig_vec)
         base_prob = set_sigma === nothing ? _scale_sde_noise(sde_prob, σ) :
-                    set_sigma(sde_prob, σ)
-        prob_σ = remake(base_prob; tspan=(t0, t1))
+            set_sigma(sde_prob, σ)
+        prob_σ = remake(base_prob; tspan = (t0, t1))
 
         escaped = 0
         sum_esc_t = 0.0
@@ -255,7 +279,9 @@ function noise_tipping_probability(sde_prob, sigmas::AbstractVector{<:Real};
         end
     end
 
-    return (sigmas=sig_vec, escape_probability=esc_prob, se=se_vec,
-            n_escaped=n_esc, n_trials=n_tr, mfpt=mfpt, mfpt_mle=mfpt_mle,
-            kramers_slope=k_slope, kramers_intercept=k_intercept, kramers_r2=k_r2)
+    return (
+        sigmas = sig_vec, escape_probability = esc_prob, se = se_vec,
+        n_escaped = n_esc, n_trials = n_tr, mfpt = mfpt, mfpt_mle = mfpt_mle,
+        kramers_slope = k_slope, kramers_intercept = k_intercept, kramers_r2 = k_r2,
+    )
 end

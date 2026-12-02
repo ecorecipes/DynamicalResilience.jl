@@ -29,9 +29,12 @@ function _default_update_parameters(prob, θ)
             elseif length(θ) == length(p_old)
                 new_p = collect(promote_type(eltype(p_old), Float64), values(θ))
             else
-                throw(ArgumentError(
-                    "cannot update parameter vector of length $(length(p_old)) from NamedTuple " *
-                    "with keys $(collect(keys(θ))); supply a custom `parameter_updater`"))
+                throw(
+                    ArgumentError(
+                        "cannot update parameter vector of length $(length(p_old)) from NamedTuple " *
+                            "with keys $(collect(keys(θ))); supply a custom `parameter_updater`"
+                    )
+                )
             end
         else
             new_p = θ
@@ -56,10 +59,13 @@ function _default_apply_action(prob, action)
         end
         return _default_update_parameters(prob, action)
     end
-    throw(ArgumentError(
-        "unsupported action of type $(typeof(action)); pass `no_intervention`, `nothing`, " *
-        "a `NamedTuple` of parameter/state overrides, a callable `prob -> new_prob`, or " *
-        "supply a custom `action_applier`"))
+    throw(
+        ArgumentError(
+            "unsupported action of type $(typeof(action)); pass `no_intervention`, `nothing`, " *
+                "a `NamedTuple` of parameter/state overrides, a callable `prob -> new_prob`, or " *
+                "supply a custom `action_applier`"
+        )
+    )
 end
 
 """
@@ -70,7 +76,7 @@ Result of evaluating a [`ResilienceDecisionProblem`](@ref) via
 `metrics` suitable for `EcologicalInterfaces.outcome` / `DecisionAnalysis.outcomes`,
 and the underlying `raw` output from `DynamicalResilience`.
 """
-struct ResilienceEvaluation{M<:NamedTuple, R}
+struct ResilienceEvaluation{M <: NamedTuple, R}
     mode::Symbol
     metrics::M
     raw::R
@@ -104,7 +110,7 @@ Optional callbacks:
 - `outcome_fn(eval::ResilienceEvaluation, rdp::ResilienceDecisionProblem) -> NamedTuple`:
   custom outcome extractor replacing the default `eval.metrics`.
 """
-struct ResilienceDecisionProblem{P, U, M, WP, AA, OF, A, K<:NamedTuple}
+struct ResilienceDecisionProblem{P, U, M, WP, AA, OF, A, K <: NamedTuple}
     prob::P
     u0::U
     metrics::M
@@ -119,18 +125,21 @@ end
 const _VALID_RESILIENCE_MODES = (:steady_state, :reproduction_number, :recovery, :basin_stability)
 
 function ResilienceDecisionProblem(
-    prob;
-    mode::Symbol = :steady_state,
-    u0 = nothing,
-    metrics = (resilience, reactivity),
-    parameter_updater = _default_update_parameters,
-    action_applier = _default_apply_action,
-    outcome_fn = nothing,
-    alg = nothing,
-    kwargs...,
-)
-    mode in _VALID_RESILIENCE_MODES || throw(ArgumentError(
-        "mode must be one of $_VALID_RESILIENCE_MODES, got :$mode"))
+        prob;
+        mode::Symbol = :steady_state,
+        u0 = nothing,
+        metrics = (resilience, reactivity),
+        parameter_updater = _default_update_parameters,
+        action_applier = _default_apply_action,
+        outcome_fn = nothing,
+        alg = nothing,
+        kwargs...,
+    )
+    mode in _VALID_RESILIENCE_MODES || throw(
+        ArgumentError(
+            "mode must be one of $_VALID_RESILIENCE_MODES, got :$mode"
+        )
+    )
     kw = NamedTuple(kwargs)
     return ResilienceDecisionProblem{
         typeof(prob), typeof(u0), typeof(metrics), typeof(parameter_updater),
@@ -142,8 +151,10 @@ function _rebuild_rdp(rdp::ResilienceDecisionProblem, new_prob)
     return ResilienceDecisionProblem{
         typeof(new_prob), typeof(rdp.u0), typeof(rdp.metrics), typeof(rdp.parameter_updater),
         typeof(rdp.action_applier), typeof(rdp.outcome_fn), typeof(rdp.alg), typeof(rdp.kwargs),
-    }(new_prob, rdp.u0, rdp.metrics, rdp.parameter_updater, rdp.action_applier,
-      rdp.outcome_fn, rdp.mode, rdp.alg, rdp.kwargs)
+    }(
+        new_prob, rdp.u0, rdp.metrics, rdp.parameter_updater, rdp.action_applier,
+        rdp.outcome_fn, rdp.mode, rdp.alg, rdp.kwargs
+    )
 end
 
 function EcologicalInterfaces.with_parameters(rdp::ResilienceDecisionProblem, θ)
@@ -161,8 +172,10 @@ function EcologicalInterfaces.apply_action(rdp::ResilienceDecisionProblem, actio
     return _rebuild_rdp(rdp, updated)
 end
 
-function EcologicalInterfaces.simulate(rdp::ResilienceDecisionProblem;
-                                       rng::AbstractRNG = Random.default_rng())
+function EcologicalInterfaces.simulate(
+        rdp::ResilienceDecisionProblem;
+        rng::AbstractRNG = Random.default_rng()
+    )
     mode = rdp.mode
     if mode === :steady_state
         u0 = rdp.u0 === nothing ? rdp.prob.u0 : rdp.u0
@@ -197,11 +210,16 @@ function EcologicalInterfaces.simulate(rdp::ResilienceDecisionProblem;
         metric_nt = (R0 = Float64(r0.R0), epidemic = r0.R0 > 1.0 ? 1.0 : 0.0)
         return ResilienceEvaluation(mode, metric_nt, r0)
     elseif mode === :recovery
-        rdp.alg === nothing && throw(ArgumentError(
-            "ResilienceDecisionProblem with mode = :recovery requires `alg` (e.g. `alg = Tsit5()`)"))
+        rdp.alg === nothing && throw(
+            ArgumentError(
+                "ResilienceDecisionProblem with mode = :recovery requires `alg` (e.g. `alg = Tsit5()`)"
+            )
+        )
         rec = recovery(rdp.prob, rdp.alg; rng = rng, rdp.kwargs...)
-        horizon_val = get(rdp.kwargs, :horizon,
-                          last(rdp.prob.tspan) - get(rdp.kwargs, :t_pulse, first(rdp.prob.tspan)))
+        horizon_val = get(
+            rdp.kwargs, :horizon,
+            last(rdp.prob.tspan) - get(rdp.kwargs, :t_pulse, first(rdp.prob.tspan))
+        )
         recovered = isfinite(rec.return_time) ? 1.0 : 0.0
         rt = isfinite(rec.return_time) ? Float64(rec.return_time) : Float64(horizon_val)
         init_d = isempty(rec.distance) ? NaN : Float64(rec.distance[1])
@@ -216,10 +234,13 @@ function EcologicalInterfaces.simulate(rdp::ResilienceDecisionProblem;
         )
         return ResilienceEvaluation(mode, metric_nt, rec)
     elseif mode === :basin_stability
-        rdp.alg === nothing && throw(ArgumentError(
-            "ResilienceDecisionProblem with mode = :basin_stability requires `alg` (e.g. `alg = Tsit5()`)"))
+        rdp.alg === nothing && throw(
+            ArgumentError(
+                "ResilienceDecisionProblem with mode = :basin_stability requires `alg` (e.g. `alg = Tsit5()`)"
+            )
+        )
         bs_kw = haskey(rdp.kwargs, :seed) ? rdp.kwargs :
-                merge(rdp.kwargs, (seed = rand(rng, UInt32) + one(UInt64),))
+            merge(rdp.kwargs, (seed = rand(rng, UInt32) + one(UInt64),))
         bs = basin_stability(rdp.prob, rdp.alg; bs_kw...)
         metric_nt = (
             basin_stability = Float64(bs.fraction),
@@ -243,18 +264,27 @@ end
 function _normalize_draw_table(draws, n::Int)
     if draws isa NamedTuple
         for (k, v) in pairs(draws)
-            length(v) == n || throw(DimensionMismatch(
-                "draw column :$k has length $(length(v)), expected $n"))
+            length(v) == n || throw(
+                DimensionMismatch(
+                    "draw column :$k has length $(length(v)), expected $n"
+                )
+            )
         end
         return map(collect, draws)
     elseif draws isa AbstractVector && !isempty(draws) && first(draws) isa NamedTuple
         ks = keys(first(draws))
-        length(draws) == n || throw(DimensionMismatch(
-            "draws has length $(length(draws)), expected $n"))
+        length(draws) == n || throw(
+            DimensionMismatch(
+                "draws has length $(length(draws)), expected $n"
+            )
+        )
         return NamedTuple{ks}(Tuple([getproperty(d, k) for d in draws] for k in ks))
     elseif draws isa AbstractVector
-        length(draws) == n || throw(DimensionMismatch(
-            "draws has length $(length(draws)), expected $n"))
+        length(draws) == n || throw(
+            DimensionMismatch(
+                "draws has length $(length(draws)), expected $n"
+            )
+        )
         return (parameter = collect(draws),)
     end
     throw(ArgumentError("unsupported draws table of type $(typeof(draws))"))
@@ -285,20 +315,31 @@ If `draws` is omitted, `parameter_draws` exposes the per-draw resilience metrics
 `NamedTuple` of vectors, a vector of `NamedTuple`s, or a vector of scalar parameter values),
 those parameter columns are combined with the computed resilience metrics.
 """
-struct ResilienceDrawEnsemble{D<:NamedTuple, W<:Vector{Float64}, R<:NamedTuple}
+struct ResilienceDrawEnsemble{D <: NamedTuple, W <: Vector{Float64}, R <: NamedTuple}
     draws::D
     weights::W
     result::R
 end
 
 function ResilienceDrawEnsemble(result::NamedTuple; draws = nothing, weights = nothing)
-    (haskey(result, :metrics) && haskey(result, :n) && haskey(result, :converged) &&
-     haskey(result, :stable)) || throw(ArgumentError(
-        "ResilienceDrawEnsemble expects the NamedTuple returned by `metrics_over`"))
+    (
+        haskey(result, :metrics) && haskey(result, :n) && haskey(result, :converged) &&
+            haskey(result, :stable)
+    ) || throw(
+        ArgumentError(
+            "ResilienceDrawEnsemble expects the NamedTuple returned by `metrics_over`"
+        )
+    )
+    metrics = result.metrics
+    metrics isa NamedTuple || throw(
+        ArgumentError(
+            "ResilienceDrawEnsemble expects `result.metrics` to be a NamedTuple"
+        )
+    )
     n = Int(result.n)
     w = _normalize_weights(weights, n)
     metric_cols = merge(
-        map(v -> collect(Float64, v), result.metrics),
+        map(v -> collect(Float64, v), metrics),
         (converged = Float64.(result.converged), stable = Float64.(result.stable)),
     )
     draw_cols = draws === nothing ? metric_cols : merge(_normalize_draw_table(draws, n), metric_cols)
@@ -363,6 +404,9 @@ function resilience_outcome(res::NamedTuple)
         push!(summary_pairs, :n => Float64(n))
         return NamedTuple(summary_pairs)
     end
-    throw(ArgumentError(
-        "resilience_outcome does not recognize NamedTuple with keys $(collect(keys(res)))"))
+    throw(
+        ArgumentError(
+            "resilience_outcome does not recognize NamedTuple with keys $(collect(keys(res)))"
+        )
+    )
 end

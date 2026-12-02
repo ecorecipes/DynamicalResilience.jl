@@ -32,8 +32,10 @@ fold_normal_form(u, p, t) = [p + u[1]^2]      # equilibria ±√(−p) for p < 0
     @test cold.metrics.resilience ≈ out.metrics.resilience
 
     # unstable and missing equilibria are counted, not dropped
-    sn = metrics_over(p -> ODEProblem(fold_normal_form, [1.0], (0.0, 1.0), p), [-1.0, -0.25, 0.5];
-                      warm_start = false)
+    sn = metrics_over(
+        p -> ODEProblem(fold_normal_form, [1.0], (0.0, 1.0), p), [-1.0, -0.25, 0.5];
+        warm_start = false
+    )
     @test sn.n == 3
     @test sn.converged == [true, true, false]
     @test sn.stable == [false, false, false]       # Newton from u = 1 finds the unstable +√(−p)
@@ -45,8 +47,10 @@ fold_normal_form(u, p, t) = [p + u[1]^2]      # equilibria ±√(−p) for p < 0
 
     # discrete-time problems work too: the logistic map's fixed point has multiplier 2 − r
     rs = [2.2, 2.5, 2.8, 3.3]
-    dm = metrics_over(r -> DiscreteProblem((u, p, t) -> [p * u[1] * (1 - u[1])], [0.4], (0, 1), r), rs;
-                      metrics = (resilience,))
+    dm = metrics_over(
+        r -> DiscreteProblem((u, p, t) -> [p * u[1] * (1 - u[1])], [0.4], (0, 1), r), rs;
+        metrics = (resilience,)
+    )
     @test dm.n_converged == 4
     @test dm.stable == [true, true, true, false]
     @test dm.metrics.resilience ≈ [-log(abs(2 - r)) for r in rs]

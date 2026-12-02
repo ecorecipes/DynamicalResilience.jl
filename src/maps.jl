@@ -21,8 +21,12 @@ end
 
 function check_square(J, u)
     size(J) == (length(u), length(u)) ||
-        throw(DimensionMismatch("F must map a state of length $(length(u)) to one of the same length; " *
-                                "its Jacobian is $(size(J, 1))×$(size(J, 2))"))
+        throw(
+        DimensionMismatch(
+            "F must map a state of length $(length(u)) to one of the same length; " *
+                "its Jacobian is $(size(J, 1))×$(size(J, 2))"
+        )
+    )
     return J
 end
 
@@ -42,7 +46,7 @@ ResilienceCore's `resilience` is the return rate per application of `F`, `−log
 
 `u` need not be a fixed point; see [`fixed_point`](@ref) to find one.
 """
-function map_jacobian(F, u::AbstractVector; method::Symbol = :forwarddiff, h::Real = 1e-6)
+function map_jacobian(F, u::AbstractVector; method::Symbol = :forwarddiff, h::Real = 1.0e-6)
     x = Vector{Float64}(u)
     return DiscreteJacobian(check_square(map_derivative(F, x, method, h), x), x)
 end
@@ -60,8 +64,10 @@ whether `‖F(u) − u‖∞ ≤ tol · max(1, ‖u‖∞)` was reached, and the
 The fixed point is locally stable when every multiplier has modulus below one
 (`isstable(result.jacobian)`).
 """
-function fixed_point(F, u0::AbstractVector; method::Symbol = :forwarddiff, h::Real = 1e-6, tol::Real = 1e-9,
-                     maxiters::Integer = 50)
+function fixed_point(
+        F, u0::AbstractVector; method::Symbol = :forwarddiff, h::Real = 1.0e-6, tol::Real = 1.0e-9,
+        maxiters::Integer = 50
+    )
     u = Vector{Float64}(u0)
     done(u, g) = norm(g, Inf) <= tol * max(1.0, norm(u, Inf))
     iterations = 0
@@ -80,6 +86,8 @@ function fixed_point(F, u0::AbstractVector; method::Symbol = :forwarddiff, h::Re
     end
     g = collect(F(u)) .- u
     Φ = check_square(map_derivative(F, u, method, h), u)
-    return (u = u, multipliers = eigvals(Φ), jacobian = DiscreteJacobian(Φ, u), converged = done(u, g),
-            iterations = iterations)
+    return (
+        u = u, multipliers = eigvals(Φ), jacobian = DiscreteJacobian(Φ, u), converged = done(u, g),
+        iterations = iterations,
+    )
 end

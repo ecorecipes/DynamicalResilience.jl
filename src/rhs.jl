@@ -21,16 +21,22 @@ function rhs_jacobian(prob, u::AbstractVector, p, t)
         end
         return Matrix{Float64}(jac(u, p, t))
     end
-    return Matrix{Float64}(ForwardDiff.jacobian(x -> rhs(prob, x, p, t),
-                                                Vector{Float64}(u)))
+    return Matrix{Float64}(
+        ForwardDiff.jacobian(
+            x -> rhs(prob, x, p, t),
+            Vector{Float64}(u)
+        )
+    )
 end
 
 residual_norm(prob, u, p, t) = norm(rhs(prob, u, p, t), Inf)
 
 # Construct a SciMLBase.ODEProblem from a plain Julia RHS closure (out-of-place `rhs(u, p, t)`
 # or in-place `rhs!(du, u, p, t)`).
-function _ode_from_closure(rhs, u0, tspan::Tuple{Real,Real},
-                           p=SciMLBase.NullParameters())
+function _ode_from_closure(
+        rhs, u0, tspan::Tuple{Real, Real},
+        p = SciMLBase.NullParameters()
+    )
     t0, t1 = Float64(tspan[1]), Float64(tspan[2])
     return ODEProblem(rhs, u0, (t0, t1), p)
 end

@@ -30,8 +30,10 @@ This is [`map_jacobian`](@ref) applied to the period map. `u0` is stored as the 
 state. It need not be periodic, but the multipliers mean Floquet multipliers only at a periodic
 point; see [`periodic_orbit`](@ref).
 """
-function period_map_jacobian(prob::ODEProblem, u0::AbstractVector, T::Real; alg, t0 = first(prob.tspan),
-                             p = prob.p, method::Symbol = :forwarddiff, h::Real = 1e-6, solve_kwargs...)
+function period_map_jacobian(
+        prob::ODEProblem, u0::AbstractVector, T::Real; alg, t0 = first(prob.tspan),
+        p = prob.p, method::Symbol = :forwarddiff, h::Real = 1.0e-6, solve_kwargs...
+    )
     return map_jacobian(x -> flow(prob, x, T, t0, p, alg, solve_kwargs), u0; method = method, h = h)
 end
 
@@ -49,9 +51,13 @@ For a model with seasonal forcing of period `T` this is the seasonal attractor o
 Returns the point, its Floquet multipliers (eigenvalues of `Φ'(u)`), the period-map Jacobian as a
 `DiscreteJacobian`, and whether `‖Φ_T(u) − u‖∞ ≤ tol · max(1, ‖u‖∞)` was reached.
 """
-function periodic_orbit(prob::ODEProblem, u0::AbstractVector, T::Real; alg, t0 = first(prob.tspan), p = prob.p,
-                        method::Symbol = :forwarddiff, h::Real = 1e-6, tol::Real = 1e-9, maxiters::Integer = 50,
-                        solve_kwargs...)
-    return fixed_point(x -> flow(prob, x, T, t0, p, alg, solve_kwargs), u0; method = method, h = h, tol = tol,
-                       maxiters = maxiters)
+function periodic_orbit(
+        prob::ODEProblem, u0::AbstractVector, T::Real; alg, t0 = first(prob.tspan), p = prob.p,
+        method::Symbol = :forwarddiff, h::Real = 1.0e-6, tol::Real = 1.0e-9, maxiters::Integer = 50,
+        solve_kwargs...
+    )
+    return fixed_point(
+        x -> flow(prob, x, T, t0, p, alg, solve_kwargs), u0; method = method, h = h, tol = tol,
+        maxiters = maxiters
+    )
 end

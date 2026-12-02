@@ -15,17 +15,19 @@ end
 push!(pages, "API Reference" => "api.md")
 
 makedocs(;
-         modules = [DynamicalResilience],
-         authors = "Simon Frost",
-         sitename = "DynamicalResilience.jl",
-         checkdocs = :exports,
-         remotes = ingit ? Dict() : nothing,
-         format = Documenter.HTML(;
-                                  edit_link = ingit ? "main" : nothing,
-                                  prettyurls = get(ENV, "CI", "false") == "true",
-                                  canonical = "https://ecorecipes.github.io/DynamicalResilience.jl",
-                                  size_threshold = 400 * 1024),
-         pages = pages)
+    modules = [DynamicalResilience],
+    authors = "Simon Frost",
+    sitename = "DynamicalResilience.jl",
+    checkdocs = :exports,
+    remotes = ingit ? Dict() : nothing,
+    format = Documenter.HTML(;
+        edit_link = ingit ? "main" : nothing,
+        prettyurls = get(ENV, "CI", "false") == "true",
+        canonical = "https://ecorecipes.github.io/DynamicalResilience.jl",
+        size_threshold = 400 * 1024
+    ),
+    pages = pages
+)
 
 if !("--no-deploy" in ARGS) && get(ENV, "CI", "false") == "true"
     deploydocs(; repo = "github.com/ecorecipes/DynamicalResilience.jl.git", push_preview = true)

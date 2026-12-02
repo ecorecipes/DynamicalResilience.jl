@@ -1,7 +1,9 @@
 # SIR with births and deaths (R0 = β / (γ + μ)) and SEIR (R0 = β σ / ((σ + μ)(γ + μ)))
-sir(u, p, t) = [p.μ - p.β * u[1] * u[2] - p.μ * u[1],
-                p.β * u[1] * u[2] - (p.γ + p.μ) * u[2],
-                p.γ * u[2] - p.μ * u[3]]
+sir(u, p, t) = [
+    p.μ - p.β * u[1] * u[2] - p.μ * u[1],
+    p.β * u[1] * u[2] - (p.γ + p.μ) * u[2],
+    p.γ * u[2] - p.μ * u[3],
+]
 sir_new(u, p, t) = [p.β * u[1] * u[2]]
 
 function seir!(du, u, p, t)

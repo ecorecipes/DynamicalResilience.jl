@@ -12,7 +12,7 @@ uni = Vector{Float64}(undef, n_uni)
 uni[1] = 0.0
 for t in 2:n_uni
     phi = 0.25 + 0.65 * (t - 1) / (n_uni - 1)
-    sig = 0.10 + 0.25 * (t - 1) / (n_uni - 1)
+    sig = 0.1 + 0.25 * (t - 1) / (n_uni - 1)
     uni[t] = phi * uni[t - 1] + sig * randn(rng)
 end
 
@@ -24,9 +24,11 @@ ky = [1.5, 2.0, 3.0, 2.0, 4.5, 4.5, 6.0, 5.0, 7.5, 9.0]
 T_multi = 100
 n_sp = 3
 X_multi = zeros(Float64, T_multi, n_sp)
-A_base = [0.50 0.15 0.05;
-          0.10 0.45 0.12;
-          0.05 0.10 0.40]
+A_base = [
+    0.5 0.15 0.05;
+    0.1 0.45 0.12;
+    0.05 0.1 0.4
+]
 for t in 2:T_multi
     scale = 0.65 + 0.55 * (t - 1) / (T_multi - 1)
     sig = 0.08 + 0.12 * (t - 1) / (T_multi - 1)
@@ -57,32 +59,48 @@ for s in 1:n_snaps
     snapshots[s] = [[Z[i, j] for j in 1:nc] for i in 1:nr]
 end
 
-payload = Dict("univariate_ews" => Dict("t" => collect(1:n_uni),
-                                        "x" => uni,
-                                        "window" => 60,
-                                        "winsize_pct" => 50),
-               "kendall_ties" => Dict("x" => kx,
-                                      "y" => ky),
-               "multivariate_ews" => Dict("t" => collect(1:T_multi),
-                                          "X" => [[X_multi[t, j] for j in 1:n_sp] for t in 1:T_multi],
-                                          "window" => 50,
-                                          "winsize_pct" => 50),
-               "spatial_ews" => Dict("nr" => nr,
-                                     "nc" => nc,
-                                     "low_freq_frac" => 0.25,
-                                     "snapshots" => snapshots),
-               "may_grazing" => Dict("r" => 1.0,
-                                     "h" => 1.0,
-                                     "K_potential" => 10.0,
-                                     "c_potential" => 2.1,
-                                     "K_fold_grid" => [6.0, 7.0, 8.0, 9.0, 10.0, 12.0]),
-               "quasipotential" => Dict("rotational_omega" => 0.8,
-                                        "nolting_abbott" => Dict("alpha" => 1.54,
-                                                                 "beta" => 1.0143,
-                                                                 "gamma" => 1.0,
-                                                                 "kappa" => 1.0,
-                                                                 "mu" => 0.19,
-                                                                 "nu" => 0.03)))
+payload = Dict(
+    "univariate_ews" => Dict(
+        "t" => collect(1:n_uni),
+        "x" => uni,
+        "window" => 60,
+        "winsize_pct" => 50
+    ),
+    "kendall_ties" => Dict(
+        "x" => kx,
+        "y" => ky
+    ),
+    "multivariate_ews" => Dict(
+        "t" => collect(1:T_multi),
+        "X" => [[X_multi[t, j] for j in 1:n_sp] for t in 1:T_multi],
+        "window" => 50,
+        "winsize_pct" => 50
+    ),
+    "spatial_ews" => Dict(
+        "nr" => nr,
+        "nc" => nc,
+        "low_freq_frac" => 0.25,
+        "snapshots" => snapshots
+    ),
+    "may_grazing" => Dict(
+        "r" => 1.0,
+        "h" => 1.0,
+        "K_potential" => 10.0,
+        "c_potential" => 2.1,
+        "K_fold_grid" => [6.0, 7.0, 8.0, 9.0, 10.0, 12.0]
+    ),
+    "quasipotential" => Dict(
+        "rotational_omega" => 0.8,
+        "nolting_abbott" => Dict(
+            "alpha" => 1.54,
+            "beta" => 1.0143,
+            "gamma" => 1.0,
+            "kappa" => 1.0,
+            "mu" => 0.19,
+            "nu" => 0.03
+        )
+    )
+)
 
 out_dir = joinpath(@__DIR__, "..", "test", "fixtures", "validation")
 mkpath(out_dir)

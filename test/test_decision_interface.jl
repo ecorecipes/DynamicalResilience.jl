@@ -40,11 +40,17 @@ using SciMLBase: SciMLBase, DiscreteProblem, EnsembleSerial, ODEProblem
         @test o_h.equilibrium_norm ≈ 8.0 * (1 - 0.5 / 2.0)
 
         # custom outcome_fn
-        rdp_custom = ResilienceDecisionProblem(base_prob; u0 = [5.0],
-                                               outcome_fn = (ev, prob) -> (res = ev.metrics.resilience,
-                                                                           harvest = prob.prob.p.h))
-        ev_c = EcologicalInterfaces.simulate(EcologicalInterfaces.apply_action(rdp_custom, (h = 0.2,));
-                                             rng = Xoshiro(2))
+        rdp_custom = ResilienceDecisionProblem(
+            base_prob; u0 = [5.0],
+            outcome_fn = (ev, prob) -> (
+                res = ev.metrics.resilience,
+                harvest = prob.prob.p.h,
+            )
+        )
+        ev_c = EcologicalInterfaces.simulate(
+            EcologicalInterfaces.apply_action(rdp_custom, (h = 0.2,));
+            rng = Xoshiro(2)
+        )
         o_c = EcologicalInterfaces.outcome(EcologicalInterfaces.apply_action(rdp_custom, (h = 0.2,)), ev_c)
         @test o_c.res ≈ 0.8
         @test o_c.harvest == 0.2
@@ -81,14 +87,14 @@ using SciMLBase: SciMLBase, DiscreteProblem, EnsembleSerial, ODEProblem
             perturb = (u, rng) -> u .+ [0.05],
             interval = 0.1,
             horizon = 15.0,
-            abstol = 1e-10,
-            reltol = 1e-10,
+            abstol = 1.0e-10,
+            reltol = 1.0e-10,
         )
         rdp_rec2 = EcologicalInterfaces.with_parameters(rdp_rec, (a = 2.0,))
         o_rec = EcologicalInterfaces.outcome(rdp_rec2, EcologicalInterfaces.simulate(rdp_rec2; rng = Xoshiro(42)))
         @test o_rec.succeeded == 1.0
         @test o_rec.recovered == 1.0
-        @test o_rec.return_rate ≈ 2.0 rtol = 1e-2
+        @test o_rec.return_rate ≈ 2.0 rtol = 1.0e-2
 
         prob_bs = ODEProblem((u, p, t) -> [p.a * u[1] - u[1]^3], [1.0], (0.0, 20.0), (a = 1.0,))
         rdp_bs = ResilienceDecisionProblem(

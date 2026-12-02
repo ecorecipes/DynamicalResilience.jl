@@ -15,14 +15,16 @@ a saddle with slope `fprime_saddle` (> 0) separated by potential barrier
 \\exp\\!\\left(\\frac{2\\,\\Delta U}{\\sigma^2}\\right).
 ```
 """
-function kramers_escape_time(barrier::Real, fprime_attr::Real, fprime_saddle::Real,
-                             sigma::Real)
+function kramers_escape_time(
+        barrier::Real, fprime_attr::Real, fprime_saddle::Real,
+        sigma::Real
+    )
     barrier >= 0 || throw(ArgumentError("barrier must be nonnegative, got $barrier"))
     sigma > 0 || throw(ArgumentError("sigma must be positive, got $sigma"))
     (fprime_attr != 0 && fprime_saddle != 0) ||
         throw(ArgumentError("fprime_attr and fprime_saddle must be nonzero"))
     prefactor = 2 * Float64(pi) /
-                sqrt(abs(Float64(fprime_attr)) * abs(Float64(fprime_saddle)))
+        sqrt(abs(Float64(fprime_attr)) * abs(Float64(fprime_saddle)))
     return prefactor * exp(2 * Float64(barrier) / Float64(sigma)^2)
 end
 
@@ -35,8 +37,10 @@ function _eval_1d_fp(prob::ODEProblem, x::Real, p, t)
 end
 
 # Refine a bracketed 1D root on [a, b] via safeguarded Newton–bisection.
-function _refine_root_1d(prob::ODEProblem, a::Float64, b::Float64, fa::Float64, fb::Float64,
-                         p, t; tol::Float64=1e-12, maxiters::Int=80)
+function _refine_root_1d(
+        prob::ODEProblem, a::Float64, b::Float64, fa::Float64, fb::Float64,
+        p, t; tol::Float64 = 1.0e-12, maxiters::Int = 80
+    )
     abs(fa) <= tol && return a
     abs(fb) <= tol && return b
     lo, hi = a, b
@@ -53,7 +57,7 @@ function _refine_root_1d(prob::ODEProblem, a::Float64, b::Float64, fa::Float64, 
             hi, fhi = x, fx
         end
         fp = _eval_1d_fp(prob, x, p, t)
-        cand = isfinite(fp) && abs(fp) > 1e-14 ? x - fx / fp : NaN
+        cand = isfinite(fp) && abs(fp) > 1.0e-14 ? x - fx / fp : NaN
         if isfinite(cand) && lo < cand < hi
             x = cand
         else
@@ -101,17 +105,19 @@ safeguarded Newton–bisection, then classified by `f'(x*)`:
   [`kramers_escape_time`](@ref) when `sigma` is supplied (`NaN` otherwise);
 - `barrier`: minimum positive barrier height across `barriers` (`NaN` if monostable).
 """
-function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
-                      t=first(prob.tspan), sigma::Union{Nothing,Real}=nothing)
-    xs = if xrange isa Tuple{Real,Real}
+function potential_1d(
+        prob::ODEProblem, xrange; n::Integer = 400, p = prob.p,
+        t = first(prob.tspan), sigma::Union{Nothing, Real} = nothing
+    )
+    xs = if xrange isa Tuple{Real, Real}
         xmin, xmax = Float64(xrange[1]), Float64(xrange[2])
         xmax > xmin || throw(ArgumentError("xrange upper bound must exceed lower bound"))
         n >= 3 || throw(ArgumentError("n must be at least 3, got $n"))
-        collect(range(xmin, xmax; length=Int(n)))
+        collect(range(xmin, xmax; length = Int(n)))
     elseif xrange isa AbstractVector{<:Real}
         v = collect(Float64, xrange)
         length(v) >= 3 || throw(ArgumentError("xrange grid must have at least 3 points"))
-        issorted(v; lt=<=) ||
+        issorted(v; lt = <=) ||
             throw(ArgumentError("xrange grid must be strictly increasing"))
         v
     else
@@ -132,7 +138,7 @@ function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
 
     # Locate and refine all equilibria inside [xs[1], xs[end]].
     span = xs[end] - xs[1]
-    dedup_tol = 1e-7 * max(1.0, span)
+    dedup_tol = 1.0e-7 * max(1.0, span)
     roots = Float64[]
     for i in 1:(m - 1)
         f0, f1 = fs[i], fs[i + 1]
@@ -152,15 +158,15 @@ function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
         push!(roots, xs[end])
     end
 
-    raw_eq = NamedTuple{(:x, :U, :fp, :kind),Tuple{Float64,Float64,Float64,Symbol}}[]
+    raw_eq = NamedTuple{(:x, :U, :fp, :kind), Tuple{Float64, Float64, Float64, Symbol}}[]
     for r in roots
         idx = clamp(searchsortedlast(xs, r), 1, m)
         Ur = U[idx] + _simpson_potential_step(prob, xs[idx], r, p, t)
         fp = _eval_1d_fp(prob, r, p, t)
-        if fp < -1e-12
-            push!(raw_eq, (x=r, U=Ur, fp=fp, kind=:attractor))
-        elseif fp > 1e-12
-            push!(raw_eq, (x=r, U=Ur, fp=fp, kind=:saddle))
+        if fp < -1.0e-12
+            push!(raw_eq, (x = r, U = Ur, fp = fp, kind = :attractor))
+        elseif fp > 1.0e-12
+            push!(raw_eq, (x = r, U = Ur, fp = fp, kind = :saddle))
         end
     end
 
@@ -173,22 +179,26 @@ function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
     end
     U .-= Umin
 
-    attractors = NamedTuple{(:x, :U, :fp),Tuple{Float64,Float64,Float64}}[]
-    saddles = NamedTuple{(:x, :U, :fp),Tuple{Float64,Float64,Float64}}[]
-    equilibria = NamedTuple{(:x, :U, :fp, :kind),Tuple{Float64,Float64,Float64,Symbol}}[]
+    attractors = NamedTuple{(:x, :U, :fp), Tuple{Float64, Float64, Float64}}[]
+    saddles = NamedTuple{(:x, :U, :fp), Tuple{Float64, Float64, Float64}}[]
+    equilibria = NamedTuple{(:x, :U, :fp, :kind), Tuple{Float64, Float64, Float64, Symbol}}[]
     for eq in raw_eq
         Us = eq.U - Umin
-        push!(equilibria, (x=eq.x, U=Us, fp=eq.fp, kind=eq.kind))
+        push!(equilibria, (x = eq.x, U = Us, fp = eq.fp, kind = eq.kind))
         if eq.kind === :attractor
-            push!(attractors, (x=eq.x, U=Us, fp=eq.fp))
+            push!(attractors, (x = eq.x, U = Us, fp = eq.fp))
         else
-            push!(saddles, (x=eq.x, U=Us, fp=eq.fp))
+            push!(saddles, (x = eq.x, U = Us, fp = eq.fp))
         end
     end
 
-    BarT = NamedTuple{(:attractor, :saddle, :barrier, :quasipotential, :direction,
-                       :kramers_prefactor, :kramers_time),
-                      Tuple{Float64,Float64,Float64,Float64,Symbol,Float64,Float64}}
+    BarT = NamedTuple{
+        (
+            :attractor, :saddle, :barrier, :quasipotential, :direction,
+            :kramers_prefactor, :kramers_time,
+        ),
+        Tuple{Float64, Float64, Float64, Float64, Symbol, Float64, Float64},
+    }
     barriers = BarT[]
     for k in eachindex(equilibria)
         eq = equilibria[k]
@@ -200,22 +210,28 @@ function potential_1d(prob::ODEProblem, xrange; n::Integer=400, p=prob.p,
             ΔU = max(0.0, nb.U - eq.U)
             pref = 2 * Float64(pi) / sqrt(abs(eq.fp) * abs(nb.fp))
             kt = sigma === nothing ? NaN : kramers_escape_time(ΔU, eq.fp, nb.fp, sigma)
-            push!(barriers,
-                  (attractor=eq.x, saddle=nb.x, barrier=ΔU, quasipotential=2.0 * ΔU,
-                   direction=dir, kramers_prefactor=pref, kramers_time=kt))
+            push!(
+                barriers,
+                (
+                    attractor = eq.x, saddle = nb.x, barrier = ΔU, quasipotential = 2.0 * ΔU,
+                    direction = dir, kramers_prefactor = pref, kramers_time = kt,
+                )
+            )
         end
     end
 
     min_barrier = isempty(barriers) ? NaN : minimum(b.barrier for b in barriers)
-    return (x=xs, U=U, f=fs, attractors=attractors, saddles=saddles,
-            barriers=barriers, barrier=min_barrier)
+    return (
+        x = xs, U = U, f = fs, attractors = attractors, saddles = saddles,
+        barriers = barriers, barrier = min_barrier,
+    )
 end
 
 @inline _to_vec1(y::AbstractVector) = y
 @inline _to_vec1(y) = [y]
 
 function _potential_1d_ode(rhs::Function, x0::Float64, t0::Float64, t1::Float64, p)
-    if hasmethod(rhs, Tuple{Vector{Float64},Vector{Float64},typeof(p),Float64})
+    if hasmethod(rhs, Tuple{Vector{Float64}, Vector{Float64}, typeof(p), Float64})
         return _ode_from_closure(rhs, [x0], (t0, t1), p)
     end
     vec_kind = try
@@ -239,7 +255,7 @@ function _potential_1d_ode(rhs::Function, x0::Float64, t0::Float64, t1::Float64,
     end
 end
 
-function potential_1d(rhs::Function, u0, tspan::Tuple{Real,Real}, p, xrange; kwargs...)
+function potential_1d(rhs::Function, u0, tspan::Tuple{Real, Real}, p, xrange; kwargs...)
     prob = if u0 isa Real
         _potential_1d_ode(rhs, Float64(u0), Float64(tspan[1]), Float64(tspan[2]), p)
     else
@@ -248,8 +264,8 @@ function potential_1d(rhs::Function, u0, tspan::Tuple{Real,Real}, p, xrange; kwa
     return potential_1d(prob, xrange; kwargs...)
 end
 
-function potential_1d(f::Function, xrange; p=SciMLBase.NullParameters(), t=0.0, kwargs...)
-    x_probe = if xrange isa Tuple{Real,Real}
+function potential_1d(f::Function, xrange; p = SciMLBase.NullParameters(), t = 0.0, kwargs...)
+    x_probe = if xrange isa Tuple{Real, Real}
         0.5 * (Float64(xrange[1]) + Float64(xrange[2]))
     elseif xrange isa AbstractVector{<:Real} && !isempty(xrange)
         Float64(xrange[cld(length(xrange), 2)])
@@ -259,12 +275,12 @@ function potential_1d(f::Function, xrange; p=SciMLBase.NullParameters(), t=0.0, 
     t0 = Float64(t)
     has1_sca = hasmethod(f, Tuple{Float64})
     has1_vec = hasmethod(f, Tuple{Vector{Float64}})
-    has3 = hasmethod(f, Tuple{Vector{Float64},typeof(p),Float64}) ||
-           hasmethod(f, Tuple{Float64,typeof(p),Float64})
-    has4 = hasmethod(f, Tuple{Vector{Float64},Vector{Float64},typeof(p),Float64})
+    has3 = hasmethod(f, Tuple{Vector{Float64}, typeof(p), Float64}) ||
+        hasmethod(f, Tuple{Float64, typeof(p), Float64})
+    has4 = hasmethod(f, Tuple{Vector{Float64}, Vector{Float64}, typeof(p), Float64})
 
     prob = if (p !== SciMLBase.NullParameters() && (has3 || has4)) ||
-              (!(has1_sca || has1_vec) && (has3 || has4))
+            (!(has1_sca || has1_vec) && (has3 || has4))
         _potential_1d_ode(f, x_probe, t0, t0 + 1.0, p)
     elseif has1_sca
         wrapped = let fn = f
@@ -279,15 +295,17 @@ function potential_1d(f::Function, xrange; p=SciMLBase.NullParameters(), t=0.0, 
     else
         throw(ArgumentError("potential_1d expects a callable f(x), f(u, p, t), or f!(du, u, p, t)"))
     end
-    return potential_1d(prob, xrange; p=p, t=t, kwargs...)
+    return potential_1d(prob, xrange; p = p, t = t, kwargs...)
 end
 
 # ─── Geometric Minimum Action Method (gMAM; Heymann & Vanden-Eijnden 2008) ────
 
-function _gmam_action_value(prob::ODEProblem, z::AbstractVector{T},
-                            x_start::Vector{Float64},
-                            x_end::Vector{Float64}, d::Int, n_points::Int, p, t,
-                            eps_reg::Float64) where {T}
+function _gmam_action_value(
+        prob::ODEProblem, z::AbstractVector{T},
+        x_start::Vector{Float64},
+        x_end::Vector{Float64}, d::Int, n_points::Int, p, t,
+        eps_reg::Float64
+    ) where {T}
     eps2 = eps_reg * eps_reg
     total = zero(T)
     for k in 1:(n_points - 1)
@@ -330,7 +348,7 @@ function _reparameterize_equal_arclength(Φ::Matrix{Float64})
         cum[k + 1] = cum[k] + sqrt(seg)
     end
     total_len = cum[end]
-    total_len <= 1e-15 && return copy(Φ)
+    total_len <= 1.0e-15 && return copy(Φ)
     out = Matrix{Float64}(undef, d, n)
     out[:, 1] .= view(Φ, :, 1)
     out[:, n] .= view(Φ, :, n)
@@ -354,8 +372,10 @@ function _pack_interior(Φ::Matrix{Float64})
     return vec(copy(view(Φ, :, 2:(n - 1))))
 end
 
-function _unpack_path(z::Vector{Float64}, x_start::Vector{Float64}, x_end::Vector{Float64},
-                      d::Int, n::Int)
+function _unpack_path(
+        z::Vector{Float64}, x_start::Vector{Float64}, x_end::Vector{Float64},
+        d::Int, n::Int
+    )
     Φ = Matrix{Float64}(undef, d, n)
     Φ[:, 1] .= x_start
     Φ[:, n] .= x_end
@@ -366,8 +386,10 @@ function _unpack_path(z::Vector{Float64}, x_start::Vector{Float64}, x_end::Vecto
 end
 
 # Two-loop L-BFGS direction with memory m.
-function _lbfgs_direction(g::Vector{Float64}, s_hist::Vector{Vector{Float64}},
-                          y_hist::Vector{Vector{Float64}}, rho_hist::Vector{Float64})
+function _lbfgs_direction(
+        g::Vector{Float64}, s_hist::Vector{Vector{Float64}},
+        y_hist::Vector{Vector{Float64}}, rho_hist::Vector{Float64}
+    )
     m = length(s_hist)
     m == 0 && return -g
     q = copy(g)
@@ -379,7 +401,7 @@ function _lbfgs_direction(g::Vector{Float64}, s_hist::Vector{Vector{Float64}},
     end
     ys = sum(y_hist[end] .* s_hist[end])
     yy = sum(abs2, y_hist[end])
-    γ = yy > 1e-30 ? ys / yy : 1.0
+    γ = yy > 1.0e-30 ? ys / yy : 1.0
     r = γ .* q
     for i in 1:m
         β = rho_hist[i] * sum(y_hist[i] .* r)
@@ -420,11 +442,13 @@ Returns:
   equilibrium exists);
 - `converged`, `iterations`.
 """
-function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
-                             x_end::AbstractVector{<:Real}; p=prob.p,
-                             t=first(prob.tspan), n_points::Integer=50,
-                             max_iter::Integer=500, tol::Real=1e-7,
-                             init_path::Union{Nothing,AbstractMatrix{<:Real}}=nothing)
+function minimum_action_path(
+        prob::ODEProblem, x_start::AbstractVector{<:Real},
+        x_end::AbstractVector{<:Real}; p = prob.p,
+        t = first(prob.tspan), n_points::Integer = 50,
+        max_iter::Integer = 500, tol::Real = 1.0e-7,
+        init_path::Union{Nothing, AbstractMatrix{<:Real}} = nothing
+    )
     xs = collect(Float64, x_start)
     xe = collect(Float64, x_end)
     d = length(xs)
@@ -451,7 +475,7 @@ function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
         _reparameterize_equal_arclength(M)
     end
 
-    eps_reg = 1e-10
+    eps_reg = 1.0e-10
     obj = let prob = prob, xs = xs, xe = xe, d = d, N = N, p = p, t = t, eps_reg = eps_reg
         z -> _gmam_action_value(prob, z, xs, xe, d, N, p, t, eps_reg)
     end
@@ -490,7 +514,7 @@ function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
 
         # Cap initial step length so nodes cannot jump wildly across state space.
         dir_norm = norm(dir, Inf)
-        seg_scale = max(norm(xe .- xs) / (N - 1), 1e-3)
+        seg_scale = max(norm(xe .- xs) / (N - 1), 1.0e-3)
         step = dir_norm > 2.0 * seg_scale ? (2.0 * seg_scale / dir_norm) : 1.0
 
         # Armijo backtracking line search.
@@ -500,7 +524,7 @@ function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
         for _ in 1:25
             cand = z .+ step .* dir
             v_cand = obj(cand)
-            if isfinite(v_cand) && v_cand <= val + 1e-4 * step * gtd
+            if isfinite(v_cand) && v_cand <= val + 1.0e-4 * step * gtd
                 z_new = cand
                 val_new = v_cand
                 accepted = true
@@ -525,7 +549,7 @@ function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
         sk = z_new .- z
         yk = grad_new .- grad
         sy = sum(sk .* yk)
-        if sy > 1e-18 * norm(sk) * norm(yk)
+        if sy > 1.0e-18 * norm(sk) * norm(yk)
             if length(s_hist) == m_mem
                 popfirst!(s_hist)
                 popfirst!(y_hist)
@@ -588,17 +612,21 @@ function minimum_action_path(prob::ODEProblem, x_start::AbstractVector{<:Real},
     best_k = climb_candidates[argmin(f_norms[climb_candidates])]
     saddle_est = copy(Φ_final[:, best_k])
     if f_norms[best_k] < 0.5 * maximum(f_norms)
-        ss = steady_state(prob, saddle_est; p=p, t=t, method=:newton, tol=1e-10,
-                          maxiters=40)
-        if ss.converged && norm(ss.u .- xs) > 1e-5 && norm(ss.u .- xe) > 1e-5 &&
-           norm(ss.u .- saddle_est) < 0.25 * max(norm(xe .- xs), 1.0)
+        ss = steady_state(
+            prob, saddle_est; p = p, t = t, method = :newton, tol = 1.0e-10,
+            maxiters = 40
+        )
+        if ss.converged && norm(ss.u .- xs) > 1.0e-5 && norm(ss.u .- xe) > 1.0e-5 &&
+                norm(ss.u .- saddle_est) < 0.25 * max(norm(xe .- xs), 1.0)
             saddle_est = ss.u
         end
     end
 
-    return (path=Φ_final, quasipotential=V, action=0.5 * V,
-            cumulative_action=cum, saddle=saddle_est, converged=converged,
-            iterations=iters)
+    return (
+        path = Φ_final, quasipotential = V, action = 0.5 * V,
+        cumulative_action = cum, saddle = saddle_est, converged = converged,
+        iterations = iters,
+    )
 end
 
 # ─── 2D Quasipotential Solver (Cameron 2012 Ordered Upwind / Multi-stencil) ──
@@ -612,9 +640,11 @@ mutable struct _MinHeap
 end
 
 function _MinHeap(capacity::Int)
-    return _MinHeap(Vector{Int}(undef, capacity),
-                    Vector{Float64}(undef, capacity),
-                    zeros(Int, capacity), 0)
+    return _MinHeap(
+        Vector{Int}(undef, capacity),
+        Vector{Float64}(undef, capacity),
+        zeros(Int, capacity), 0
+    )
 end
 
 function _heap_swap!(h::_MinHeap, a::Int, b::Int)
@@ -699,8 +729,10 @@ function _heap_pop!(h::_MinHeap)
 end
 
 # 2-point Gauss–Legendre segment action between 2D points (x0,y0) -> (x1,y1).
-@inline function _segment_action_2d(prob::ODEProblem, x0::Float64, y0::Float64,
-                                    x1::Float64, y1::Float64, p, t)
+@inline function _segment_action_2d(
+        prob::ODEProblem, x0::Float64, y0::Float64,
+        x1::Float64, y1::Float64, p, t
+    )
     dx = x1 - x0
     dy = y1 - y0
     len = hypot(dx, dy)
@@ -711,18 +743,20 @@ end
     f1 = rhs(prob, [x0 + c1 * dx, y0 + c1 * dy], p, t)
     f2 = rhs(prob, [x0 + c2 * dx, y0 + c2 * dy], p, t)
     a1 = len * hypot(Float64(f1[1]), Float64(f1[2])) -
-         (dx * Float64(f1[1]) + dy * Float64(f1[2]))
+        (dx * Float64(f1[1]) + dy * Float64(f1[2]))
     a2 = len * hypot(Float64(f2[1]), Float64(f2[2])) -
-         (dx * Float64(f2[1]) + dy * Float64(f2[2]))
+        (dx * Float64(f2[1]) + dy * Float64(f2[2]))
     return max(0.0, 0.5 * (a1 + a2))
 end
 
 # Triangle upwind cost from accepted edge (p1, p2) to target (xt, yt) using precomputed grid drift.
-@inline function _triangle_upwind_cost(xt::Float64, yt::Float64, fxt::Float64, fyt::Float64,
-                                       x1::Float64, y1::Float64, fx1::Float64, fy1::Float64,
-                                       V1::Float64,
-                                       x2::Float64, y2::Float64, fx2::Float64, fy2::Float64,
-                                       V2::Float64)
+@inline function _triangle_upwind_cost(
+        xt::Float64, yt::Float64, fxt::Float64, fyt::Float64,
+        x1::Float64, y1::Float64, fx1::Float64, fy1::Float64,
+        V1::Float64,
+        x2::Float64, y2::Float64, fx2::Float64, fy2::Float64,
+        V2::Float64
+    )
     # Golden-section minimisation of strictly convex ray cost C(θ) on θ ∈ [0, 1]
     # using linearly interpolated midpoint drift along the ray.
     a = 0.0
@@ -762,7 +796,7 @@ end
 end
 
 function _primitive_offsets(radius::Int)
-    offs = Tuple{Int,Int}[]
+    offs = Tuple{Int, Int}[]
     for di in (-radius):radius, dj in (-radius):radius
         (di == 0 && dj == 0) && continue
         gcd(abs(di), abs(dj)) == 1 && push!(offs, (di, dj))
@@ -794,9 +828,11 @@ the two components satisfy ``\\langle f_{\\text{grad}}, f_{\\text{circ}} \\rangl
 continuous-angle upwind triangles; increase to `3` for strongly rotational fields).
 Returns matrices indexed `[i, j]` corresponding to `(xs[i], ys[j])`.
 """
-function quasipotential_2d(prob::ODEProblem, attractor::AbstractVector{<:Real},
-                           xs::AbstractVector{<:Real}, ys::AbstractVector{<:Real};
-                           p=prob.p, t=first(prob.tspan), radius::Integer=2)
+function quasipotential_2d(
+        prob::ODEProblem, attractor::AbstractVector{<:Real},
+        xs::AbstractVector{<:Real}, ys::AbstractVector{<:Real};
+        p = prob.p, t = first(prob.tspan), radius::Integer = 2
+    )
     length(attractor) == 2 ||
         throw(ArgumentError("quasipotential_2d requires a 2D attractor"))
     xv = collect(Float64, xs)
@@ -804,7 +840,7 @@ function quasipotential_2d(prob::ODEProblem, attractor::AbstractVector{<:Real},
     nx, ny = length(xv), length(yv)
     (nx >= 3 && ny >= 3) ||
         throw(ArgumentError("xs and ys must each have at least 3 grid points"))
-    issorted(xv; lt=<=) && issorted(yv; lt=<=) ||
+    issorted(xv; lt = <=) && issorted(yv; lt = <=) ||
         throw(ArgumentError("xs and ys must be strictly increasing"))
     rad = Int(radius)
     rad >= 1 || throw(ArgumentError("radius must be at least 1, got $rad"))
@@ -848,7 +884,7 @@ function quasipotential_2d(prob::ODEProblem, attractor::AbstractVector{<:Real},
         fxu, fyu = fx[ui, uj], fy[ui, uj]
 
         # Collect accepted 4-neighbors of u for continuous-angle triangle upwind updates.
-        acc_nb = Tuple{Int,Int}[]
+        acc_nb = Tuple{Int, Int}[]
         for (ci, cj) in cardinals
             wi, wj = ui + ci, uj + cj
             if 1 <= wi <= nx && 1 <= wj <= ny && accepted[wi, wj]
@@ -873,10 +909,12 @@ function quasipotential_2d(prob::ODEProblem, attractor::AbstractVector{<:Real},
 
             # 2. Triangle upwind update with accepted neighbors adjacent to u.
             for (wi, wj) in acc_nb
-                cand = _triangle_upwind_cost(xt, yt, fxt, fyt,
-                                             xu, yu, fxu, fyu, vu,
-                                             xv[wi], yv[wj], fx[wi, wj], fy[wi, wj],
-                                             V[wi, wj])
+                cand = _triangle_upwind_cost(
+                    xt, yt, fxt, fyt,
+                    xu, yu, fxu, fyu, vu,
+                    xv[wi], yv[wj], fx[wi, wj], fy[wi, wj],
+                    V[wi, wj]
+                )
                 if cand < best
                     best = cand
                 end
@@ -915,8 +953,10 @@ function quasipotential_2d(prob::ODEProblem, attractor::AbstractVector{<:Real},
     f_circ_x = fx .- f_grad_x
     f_circ_y = fy .- f_grad_y
 
-    return (xs=xv, ys=yv, V=V, U=U, fx=fx, fy=fy,
-            f_grad_x=f_grad_x, f_grad_y=f_grad_y,
-            f_circ_x=f_circ_x, f_circ_y=f_circ_y,
-            attractor=[ax, ay])
+    return (
+        xs = xv, ys = yv, V = V, U = U, fx = fx, fy = fy,
+        f_grad_x = f_grad_x, f_grad_y = f_grad_y,
+        f_circ_x = f_circ_x, f_circ_y = f_circ_y,
+        attractor = [ax, ay],
+    )
 end

@@ -9,13 +9,15 @@ const OUT = joinpath(ROOT, "docs", "src", "tutorials")
 const CHECK = "--check" in ARGS
 
 function vignette_dirs()
-    sort(filter(readdir(VIG)) do d
-             return occursin(r"^\d+_", d) && isfile(joinpath(VIG, d, d * ".md"))
-         end)
+    return sort(
+        filter(readdir(VIG)) do d
+            return occursin(r"^\d+_", d) && isfile(joinpath(VIG, d, d * ".md"))
+        end
+    )
 end
 
 function files_under(dir)
-    out = Dict{String,Vector{UInt8}}()
+    out = Dict{String, Vector{UInt8}}()
     isdir(dir) || return out
     for (root, _, files) in walkdir(dir), f in files
         p = joinpath(root, f)
@@ -34,11 +36,13 @@ function documenter_html(text::AbstractString)
     function flush_prose()
         s = String(take!(prose))
         s = replace(s, r"<span[^>]*>(.*?)</span>"s => s"\1")
-        s = replace(s,
-                    r"^[ \t]*(?:<div\b[^>]*>|</div>)[ \t]*$"m =>
-                        tag -> "```@raw html\n" *
-                               strip(tag) *
-                               "\n```")
+        s = replace(
+            s,
+            r"^[ \t]*(?:<div\b[^>]*>|</div>)[ \t]*$"m =>
+                tag -> "```@raw html\n" *
+                strip(tag) *
+                "\n```"
+        )
         return print(out, s)
     end
     fence = ""
@@ -55,8 +59,8 @@ function documenter_html(text::AbstractString)
         else
             print(out, line)
             if m !== nothing && strip(line) == m.captures[1] &&
-               first(m.captures[1]) == first(fence) &&
-               length(m.captures[1]) >= length(fence)
+                    first(m.captures[1]) == first(fence) &&
+                    length(m.captures[1]) >= length(fence)
                 fence = ""
             end
         end

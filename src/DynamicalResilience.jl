@@ -19,13 +19,13 @@ using EcologicalInterfaces: EcologicalInterfaces, NoIntervention, no_interventio
 using ForwardDiff: ForwardDiff
 using LinearAlgebra: I, Symmetric, eigvals, norm, pinv, svd
 using ResilienceCore: ResilienceCore, ContinuousJacobian, DiscreteJacobian, linearise, resilience, reactivity,
-                      isstable
+    isstable
 using Random: Random, AbstractRNG
 using SciMLBase: SciMLBase, ODEProblem, isinplace, remake
 using Statistics: mean, median, quantile
 
 export steady_state, reproduction_number, period_map_jacobian, periodic_orbit, resilience_along,
-       leading_eigenvalue, map_jacobian, fixed_point, metrics_over
+    leading_eigenvalue, map_jacobian, fixed_point, metrics_over
 export recovery, basin_stability, early_warning, ramped_series
 export potential_1d, kramers_escape_time, minimum_action_path, quasipotential_2d
 export rate_tipping_scan, critical_tipping_rate, noise_tipping_probability

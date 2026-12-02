@@ -11,7 +11,7 @@ logistic_map!(du, u, p, t) = (du[1] = p * u[1] * (1 - u[1]); nothing)
     for method in (:forwarddiff, :finite_differences)
         J = map_jacobian(F, [0.3, -0.4]; method)
         @test J isa DiscreteJacobian
-        @test J.J ≈ A rtol = 1e-8
+        @test J.J ≈ A rtol = 1.0e-8
     end
     fp = fixed_point(F, [0.0, 0.0])
     @test fp.converged
@@ -36,7 +36,7 @@ logistic_map!(du, u, p, t) = (du[1] = p * u[1] * (1 - u[1]); nothing)
         ss = steady_state(prob; method)
         @test ss.converged
         @test ss.u ≈ [1 - 1 / 2.8]
-        @test ss.residual < 1e-10
+        @test ss.residual < 1.0e-10
         @test linearise(prob, ss.u).J ≈ map_jacobian(u -> logistic_map(u, 2.8, 0), ss.u).J
     end
     @test_throws ArgumentError steady_state(DiscreteProblem(logistic_map, [0.3], (0, 1), 2.8); method = :other)

@@ -20,6 +20,7 @@ ResilienceCore = {rev = "main", url = "https://github.com/ecorecipes/ResilienceC
 Aqua = "0.8"
 EcologicalInterfaces = "0.1"
 ForwardDiff = "0.10, 1"
+JET = "0.11, 0.12, 0.13"
 JSON = "0.21, 1"
 LinearAlgebra = "1"
 OrdinaryDiffEqFunctionMap = "2"
@@ -34,6 +35,7 @@ julia = "1.13"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 OrdinaryDiffEqFunctionMap = "d3585ca7-f5d3-4ba6-8057-292ed1abd90f"
 OrdinaryDiffEqTsit5 = "b1df2697-797e-41e3-8120-5422d3b24e4a"
@@ -41,4 +43,4 @@ StochasticDiffEq = "789caeaf-c7a9-5a7d-9973-96adeb23e2a0"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Aqua", "JSON", "OrdinaryDiffEqFunctionMap", "OrdinaryDiffEqTsit5", "StochasticDiffEq", "Test"]
+test = ["Aqua", "JET", "JSON", "OrdinaryDiffEqFunctionMap", "OrdinaryDiffEqTsit5", "StochasticDiffEq", "Test"]

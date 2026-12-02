@@ -41,15 +41,19 @@ function apply_state!(integ, new)
         copyto!(integ.u, new)
         mark_modified!(integ)
     else
-        throw(ArgumentError("cannot apply the perturbed state: $(typeof(integ)) implements neither " *
-                            "`set_u!` nor a mutable array state; make `perturb` mutate `u` in place"))
+        throw(
+            ArgumentError(
+                "cannot apply the perturbed state: $(typeof(integ)) implements neither " *
+                    "`set_u!` nor a mutable array state; make `perturb` mutate `u` in place"
+            )
+        )
     end
     return integ
 end
 
 function ok(integ)
     return !implemented(SciMLBase.check_error, integ) ||
-           SciMLBase.successful_retcode(SciMLBase.check_error(integ))
+        SciMLBase.successful_retcode(SciMLBase.check_error(integ))
 end
 
 # Step to time `t` exactly (no-op if already there).
@@ -64,12 +68,24 @@ snapshot(x) = x isa AbstractArray ? copy(x) : x
 # Only the current state is read, so SciML's own differential-equation integrators are started
 # without saving every step (which OrdinaryDiffEq also requires before `set_u!`); other problem
 # types get no extra keyword, since their `init` may not accept it.
-init_defaults(prob) = prob isa SciMLBase.AbstractDEProblem ? (save_everystep=false,) : (;)
+init_defaults(prob) = prob isa SciMLBase.AbstractDEProblem ? (save_everystep = false,) : (;)
+
+# Private sentinel so keyword calls to `SciMLBase.init` have a concrete, ambiguity-free
+# dispatch target even when no solver package (e.g. DiffEqBase / OrdinaryDiffEq) is loaded.
+struct _UninitializedSolverSentinel end
+
+@noinline function SciMLBase.init(
+        prob::_UninitializedSolverSentinel,
+        alg::_UninitializedSolverSentinel;
+        kwargs...,
+    )
+    return throw(MethodError(SciMLBase.init, (prob, alg)))
+end
 
 function init_run(prob, alg, seed; kwargs...)
     opts = merge(init_defaults(prob), values(kwargs))
     return seed === nothing ? SciMLBase.init(prob, alg; opts...) :
-           SciMLBase.init(prob, alg; seed=seed, opts...)
+        SciMLBase.init(prob, alg; seed = seed, opts...)
 end
 
 """
@@ -110,12 +126,14 @@ step for a map, `-log ρ(J)`.
 `interval`). `retcode` is `:Success`, or `:Failure` if either run's
 `check_error` reported a failure (the series then stop there).
 """
-function recovery(prob, alg; perturb, observe=identity, t_pulse=first(prob.tspan),
-                  horizon=last(prob.tspan) - t_pulse, interval,
-                  distance=(a, b) -> norm(a .- b),
-                  seed=nothing, perturbed_seed=seed, rng::AbstractRNG=Random.default_rng(),
-                  tol::Real=0.01, window::Tuple{Real,Real}=(0.1, 1e-4), kwargs...)
-    n = floor(Int, horizon / interval + 1e-9)
+function recovery(
+        prob, alg; perturb, observe = identity, t_pulse = first(prob.tspan),
+        horizon = last(prob.tspan) - t_pulse, interval,
+        distance = (a, b) -> norm(a .- b),
+        seed = nothing, perturbed_seed = seed, rng::AbstractRNG = Random.default_rng(),
+        tol::Real = 0.01, window::Tuple{Real, Real} = (0.1, 1.0e-4), kwargs...
+    )
+    n = floor(Int, horizon / interval + 1.0e-9)
     n ≥ 1 || throw(ArgumentError("horizon must be at least one recording interval"))
     grid = t_pulse .+ interval .* (0:n)
 
@@ -147,9 +165,11 @@ function recovery(prob, alg; perturb, observe=identity, t_pulse=first(prob.tspan
     end
 
     t = collect(grid[1:length(d)]) .- t_pulse
-    return (t=t, distance=d, return_time=return_time(t, d, tol),
-            return_rate=return_rate(t, d, window),
-            retcode=good && good2 ? :Success : :Failure)
+    return (
+        t = t, distance = d, return_time = return_time(t, d, tol),
+        return_rate = return_rate(t, d, window),
+        retcode = good && good2 ? :Success : :Failure,
+    )
 end
 
 function return_time(t, d, tol)
@@ -196,41 +216,49 @@ ensemble `rng`, so trajectories differ in their noise as well as their starting 
 realisation and differ only in their starting state; that estimates basin stability under one
 fixed noise path, not the stochastic basin stability. Deterministic problems are unaffected.
 """
-function basin_stability(prob, alg; sample_perturbation, returned, observe=identity,
-                         trajectories::Integer=1000,
-                         ensemble=SciMLBase.EnsembleThreads(), tspan=prob.tspan,
-                         seed=nothing,
-                         noise::Symbol=:independent, kwargs...)
+function basin_stability(
+        prob, alg; sample_perturbation, returned, observe = identity,
+        trajectories::Integer = 1000,
+        ensemble = SciMLBase.EnsembleThreads(), tspan = prob.tspan,
+        seed = nothing,
+        noise::Symbol = :independent, kwargs...
+    )
     noise in (:independent, :common) ||
         throw(ArgumentError("noise must be :independent or :common, got :$noise"))
     base = prob.u0
     reseed = noise === :independent && hasproperty(prob, :seed)
     function pf(p, ctx)
         u0 = sample_perturbation(copy(base), ctx.rng)
-        reseed || return SciMLBase.remake(p; u0=u0, tspan=tspan)
-        return SciMLBase.remake(p; u0=u0, tspan=tspan,
-                                seed=rand(ctx.rng, UInt32) + one(UInt64))
+        reseed || return SciMLBase.remake(p; u0 = u0, tspan = tspan)
+        return SciMLBase.remake(
+            p; u0 = u0, tspan = tspan,
+            seed = rand(ctx.rng, UInt32) + one(UInt64)
+        )
     end
     function of(sol, ctx)
         SciMLBase.successful_retcode(sol) || return (missing, false)
         return (Bool(returned(observe(sol.u[end]))), false)
     end
-    ens = SciMLBase.EnsembleProblem(prob; prob_func=pf, output_func=of)
+    ens = SciMLBase.EnsembleProblem(prob; prob_func = pf, output_func = of)
     sim = seed === nothing ?
-          SciMLBase.solve(ens, alg, ensemble; trajectories=trajectories, kwargs...) :
-          SciMLBase.solve(ens, alg, ensemble; trajectories=trajectories, seed=seed,
-                          kwargs...)
+        SciMLBase.solve(ens, alg, ensemble; trajectories = trajectories, kwargs...) :
+        SciMLBase.solve(
+            ens, alg, ensemble; trajectories = trajectories, seed = seed,
+            kwargs...
+        )
     outcomes = sim.u
     failed = count(ismissing, outcomes)
     k = count(x -> x === true, outcomes)
     m = trajectories - failed
     p = m == 0 ? NaN : k / m
-    return (fraction=p, se=m == 0 ? NaN : sqrt(p * (1 - p) / m), returned=k,
-            trajectories=trajectories,
-            failed=failed)
+    return (
+        fraction = p, se = m == 0 ? NaN : sqrt(p * (1 - p) / m), returned = k,
+        trajectories = trajectories,
+        failed = failed,
+    )
 end
 
-function basin_stability(rhs::Function, u0, tspan::Tuple{Real,Real}, p, alg; kwargs...)
+function basin_stability(rhs::Function, u0, tspan::Tuple{Real, Real}, p, alg; kwargs...)
     prob = _ode_from_closure(rhs, u0, tspan, p)
     return basin_stability(prob, alg; kwargs...)
 end
@@ -246,8 +274,10 @@ grid); the integrator must then allow `integ.p` to be assigned, as OrdinaryDiffE
 StochasticDiffEq integrators do. With `ramp = nothing` the forcing must already be in the model.
 `x[k] = observe(u(t[k]))`.
 """
-function ramped_series(prob, alg; saveat, ramp=nothing, observe=identity, seed=nothing,
-                       kwargs...)
+function ramped_series(
+        prob, alg; saveat, ramp = nothing, observe = identity, seed = nothing,
+        kwargs...
+    )
     times = collect(saveat)
     integ = init_run(prob, alg, seed; kwargs...)
     p0 = prob.p
@@ -262,7 +292,7 @@ function ramped_series(prob, alg; saveat, ramp=nothing, observe=identity, seed=n
         push!(ts, τ)
         push!(xs, snapshot(observe(integ.u)))
     end
-    return (t=ts, x=[x for x in xs])
+    return (t = ts, x = [x for x in xs])
 end
 
 """
@@ -282,9 +312,11 @@ resilience as it approaches a bifurcation.
   samples. Indicator `k` uses the window ending at sample `window + k - 1`, and its time is
   that sample's `t`.
 """
-function early_warning(x::AbstractVector{<:Real}; t=1:length(x), window::Real=0.5,
-                       detrend::Symbol=:gaussian,
-                       bandwidth::Real=0.1)
+function early_warning(
+        x::AbstractVector{<:Real}; t = 1:length(x), window::Real = 0.5,
+        detrend::Symbol = :gaussian,
+        bandwidth::Real = 0.1
+    )
     n = length(x)
     length(t) == n || throw(ArgumentError("t and x must have the same length"))
     w = window < 1 ? max(3, round(Int, window * n)) : Int(window)
@@ -301,9 +333,11 @@ function early_warning(x::AbstractVector{<:Real}; t=1:length(x), window::Real=0.
         a[k] = sum(c[i] * c[i + 1] for i in 1:(w - 1)) / sum(abs2, c)
     end
     te = collect(t)[w:n]
-    return (t=te, variance=v, ac1=a, tau_variance=kendall_tau(te, v),
-            tau_ac1=kendall_tau(te, a),
-            residuals=r)
+    return (
+        t = te, variance = v, ac1 = a, tau_variance = kendall_tau(te, v),
+        tau_ac1 = kendall_tau(te, a),
+        residuals = r,
+    )
 end
 
 function residuals(x, t, detrend, bandwidth)

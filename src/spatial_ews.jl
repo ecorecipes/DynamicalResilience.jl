@@ -12,7 +12,7 @@ against `y`.
 kendall_tau(y::AbstractVector{<:Real}) = kendall_tau(1:length(y), y)
 
 # Compute rook (4-neighbor, lag-1) Moran's I on a 2D spatial matrix.
-function _moran_i_2d(Z::AbstractMatrix{Float64}; periodic::Bool=false)
+function _moran_i_2d(Z::AbstractMatrix{Float64}; periodic::Bool = false)
     nr, nc = size(Z)
     n = nr * nc
     n >= 2 || return NaN
@@ -61,8 +61,10 @@ function _dft_matrix(N::Int)
 end
 
 # Low-frequency radial 2D DFT power-spectrum ratio (spatial reddening, Kéfi et al. 2014).
-function _dft_low_freq_ratio(Z::AbstractMatrix{Float64}, Fr::Matrix{ComplexF64},
-                             FcT::Matrix{ComplexF64}, low_freq_frac::Float64)
+function _dft_low_freq_ratio(
+        Z::AbstractMatrix{Float64}, Fr::Matrix{ComplexF64},
+        FcT::Matrix{ComplexF64}, low_freq_frac::Float64
+    )
     nr, nc = size(Z)
     μ = mean(Z)
     Zc = ComplexF64.(Z .- μ)
@@ -81,7 +83,7 @@ function _dft_low_freq_ratio(Z::AbstractMatrix{Float64}, Fr::Matrix{ComplexF64},
         f1 = min(k1, nr - k1) / half_r
         f2 = min(k2, nc - k2) / half_c
         r = hypot(f1, f2)
-        if r <= cutoff + 1e-12
+        if r <= cutoff + 1.0e-12
             low_pow += p
         end
     end
@@ -106,9 +108,11 @@ Spatial early-warning indicators across a sequence of 2D lattice snapshots (Dako
 - `tau_variance`, `tau_skewness`, `tau_moran_i`, `tau_dft_ratio`: Kendall's ``\\tau_b``
   trends of each spatial indicator against `t`.
 """
-function spatial_ews(snapshots::AbstractVector{<:AbstractMatrix{<:Real}};
-                     t=1:length(snapshots), periodic::Bool=false,
-                     low_freq_frac::Real=0.25)
+function spatial_ews(
+        snapshots::AbstractVector{<:AbstractMatrix{<:Real}};
+        t = 1:length(snapshots), periodic::Bool = false,
+        low_freq_frac::Real = 0.25
+    )
     ns = length(snapshots)
     ns >= 1 || throw(ArgumentError("snapshots must be non-empty"))
     length(t) == ns || throw(ArgumentError("t and snapshots must have the same length"))
@@ -121,7 +125,7 @@ function spatial_ews(snapshots::AbstractVector{<:AbstractMatrix{<:Real}};
     dft_ratio = Vector{Float64}(undef, ns)
 
     # Cache separable DFT matrices when all snapshots share the same grid dimensions.
-    dft_cache = Dict{Tuple{Int,Int},Tuple{Matrix{ComplexF64},Matrix{ComplexF64}}}()
+    dft_cache = Dict{Tuple{Int, Int}, Tuple{Matrix{ComplexF64}, Matrix{ComplexF64}}}()
 
     for (idx, snap) in enumerate(snapshots)
         Z = Matrix{Float64}(snap)
@@ -140,7 +144,7 @@ function spatial_ews(snapshots::AbstractVector{<:AbstractMatrix{<:Real}};
         variance[idx] = m2_sum / (n - 1)
         m2 = m2_sum / n
         skewness[idx] = m2 > 0.0 ? (m3_sum / n) / (m2^1.5) : NaN
-        moran_i[idx] = _moran_i_2d(Z; periodic=periodic)
+        moran_i[idx] = _moran_i_2d(Z; periodic = periodic)
 
         Fr, FcT = get!(dft_cache, (nr, nc)) do
             return (_dft_matrix(nr), transpose(_dft_matrix(nc)))
@@ -149,12 +153,14 @@ function spatial_ews(snapshots::AbstractVector{<:AbstractMatrix{<:Real}};
     end
 
     tv = collect(Float64, t)
-    return (t=tv, variance=variance, skewness=skewness, moran_i=moran_i,
-            dft_low_freq_ratio=dft_ratio,
-            tau_variance=kendall_tau(tv, variance),
-            tau_skewness=kendall_tau(tv, skewness),
-            tau_moran_i=kendall_tau(tv, moran_i),
-            tau_dft_ratio=kendall_tau(tv, dft_ratio))
+    return (
+        t = tv, variance = variance, skewness = skewness, moran_i = moran_i,
+        dft_low_freq_ratio = dft_ratio,
+        tau_variance = kendall_tau(tv, variance),
+        tau_skewness = kendall_tau(tv, skewness),
+        tau_moran_i = kendall_tau(tv, moran_i),
+        tau_dft_ratio = kendall_tau(tv, dft_ratio),
+    )
 end
 
 """
@@ -181,8 +187,10 @@ Each column is optionally detrended (`detrend` in `:none`, `:linear`, `:gaussian
 - `total_variance`: trace of the sample covariance matrix ``\\operatorname{tr}(\\Sigma)``;
 - Kendall's ``\\tau_b`` trend of each indicator against `t`.
 """
-function multivariate_ews(X::AbstractMatrix{<:Real}; t=1:size(X, 1), window::Real=0.5,
-                          detrend::Symbol=:none, bandwidth::Real=0.1)
+function multivariate_ews(
+        X::AbstractMatrix{<:Real}; t = 1:size(X, 1), window::Real = 0.5,
+        detrend::Symbol = :none, bandwidth::Real = 0.1
+    )
     T, n = size(X)
     n >= 2 || throw(ArgumentError("multivariate_ews requires at least 2 columns, got $n"))
     length(t) == T || throw(ArgumentError("t must have length $T, got $(length(t))"))
@@ -259,14 +267,16 @@ function multivariate_ews(X::AbstractMatrix{<:Real}; t=1:size(X, 1), window::Rea
     end
 
     te = tv[w:T]
-    return (t=te, max_cov_eig=max_cov_eig, max_cor_eig=max_cor_eig,
-            max_ar1_eig=max_ar1_eig, mean_ar1=mean_ar1, mean_sd=mean_sd,
-            total_variance=total_var,
-            tau_max_cov_eig=kendall_tau(te, max_cov_eig),
-            tau_max_cor_eig=kendall_tau(te, max_cor_eig),
-            tau_max_ar1_eig=kendall_tau(te, max_ar1_eig),
-            tau_mean_ar1=kendall_tau(te, mean_ar1),
-            tau_mean_sd=kendall_tau(te, mean_sd),
-            tau_total_variance=kendall_tau(te, total_var),
-            residuals=R)
+    return (
+        t = te, max_cov_eig = max_cov_eig, max_cor_eig = max_cor_eig,
+        max_ar1_eig = max_ar1_eig, mean_ar1 = mean_ar1, mean_sd = mean_sd,
+        total_variance = total_var,
+        tau_max_cov_eig = kendall_tau(te, max_cov_eig),
+        tau_max_cor_eig = kendall_tau(te, max_cor_eig),
+        tau_max_ar1_eig = kendall_tau(te, max_ar1_eig),
+        tau_mean_ar1 = kendall_tau(te, mean_ar1),
+        tau_mean_sd = kendall_tau(te, mean_sd),
+        tau_total_variance = kendall_tau(te, total_var),
+        residuals = R,
+    )
 end

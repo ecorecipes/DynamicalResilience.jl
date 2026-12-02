@@ -22,4 +22,5 @@ using Test
     include("test_validation.jl")
     include("test_docstrings.jl")
     include("test_aqua.jl")
+    include("test_jet.jl")
 end
