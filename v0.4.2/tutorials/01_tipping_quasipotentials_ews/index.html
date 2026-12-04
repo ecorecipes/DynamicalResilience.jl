@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Tipping points, quasipotentials, and early-warning signals · DynamicalResilience.jl</title><meta name="title" content="Tipping points, quasipotentials, and early-warning signals · DynamicalResilience.jl"/><meta property="og:title" content="Tipping points, quasipotentials, and early-warning signals · DynamicalResilience.jl"/><meta property="twitter:title" content="Tipping points, quasipotentials, and early-warning signals · DynamicalResilience.jl"/><meta name="description" content="Documentation for DynamicalResilience.jl."/><meta property="og:description" content="Documentation for DynamicalResilience.jl."/><meta property="twitter:description" content="Documentation for DynamicalResilience.jl."/><meta property="og:url" content="https://ecorecipes.github.io/DynamicalResilience.jl/tutorials/01_tipping_quasipotentials_ews/"/><meta property="twitter:url" content="https://ecorecipes.github.io/DynamicalResilience.jl/tutorials/01_tipping_quasipotentials_ews/"/><link rel="canonical" href="https://ecorecipes.github.io/DynamicalResilience.jl/tutorials/01_tipping_quasipotentials_ews/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">DynamicalResilience.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Tutorials</span><ul><li class="is-active"><a class="tocitem" href>Tipping points, quasipotentials, and early-warning signals</a><ul class="internal"><li><a class="tocitem" href="#Overview"><span>Overview</span></a></li><li><a class="tocitem" href="#1.-May-(1977)-grazing-model:-2D-fold–cusp-continuation-and-1D-potential"><span>1. May (1977) grazing model: 2D fold–cusp continuation &amp; 1D potential</span></a></li><li><a class="tocitem" href="#2.-Nolting-and-Abbott-(2016):-2D-non-gradient-quasipotentials-and-gMAM"><span>2. Nolting &amp; Abbott (2016): 2D non-gradient quasipotentials &amp; gMAM</span></a></li><li><a class="tocitem" href="#3.-Rate-induced-(R-)-and-noise-induced-(N-)-tipping-(Ashwin-et-al.-2012)"><span>3. Rate-induced (R-) and noise-induced (N-) tipping (Ashwin et al. 2012)</span></a></li><li><a class="tocitem" href="#4.-Spatial-and-multivariate-early-warning-signals-(Dakos-et-al.-2010;-Kéfi-et-al.-2014)"><span>4. Spatial &amp; multivariate early-warning signals (Dakos et al. 2010; Kéfi et al. 2014)</span></a></li><li><a class="tocitem" href="#References"><span>References</span></a></li></ul></li></ul></li><li><a class="tocitem" href="../../api/">API Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Tipping points, quasipotentials, and early-warning signals</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Tipping points, quasipotentials, and early-warning signals</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ecorecipes/DynamicalResilience.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ecorecipes/DynamicalResilience.jl/blob/main/docs/src/tutorials/01_tipping_quasipotentials_ews.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Tipping-points,-Freidlin–Wentzell-quasipotentials,-and-early-warning-signals"><a class="docs-heading-anchor" href="#Tipping-points,-Freidlin–Wentzell-quasipotentials,-and-early-warning-signals">Tipping points, Freidlin–Wentzell quasipotentials, and early-warning signals</a><a id="Tipping-points,-Freidlin–Wentzell-quasipotentials,-and-early-warning-signals-1"></a><a class="docs-heading-anchor-permalink" href="#Tipping-points,-Freidlin–Wentzell-quasipotentials,-and-early-warning-signals" title="Permalink"></a></h1><p>Simon Frost</p><ul><li><a href="#overview">Overview</a></li><li><a href="#1-may-1977-grazing-model-2d-foldcusp-continuation--1d-potential">1. May (1977) grazing model: 2D fold–cusp continuation &amp; 1D potential</a></li><li><a href="#2-nolting--abbott-2016-2d-non-gradient-quasipotentials--gmam">2. Nolting &amp; Abbott (2016): 2D non-gradient quasipotentials &amp; gMAM</a></li><li><a href="#3-rate-induced-r--and-noise-induced-n--tipping-ashwin-et-al-2012">3. Rate-induced (R-) and noise-induced (N-) tipping (Ashwin et al. 2012)</a></li><li><a href="#4-spatial--multivariate-early-warning-signals-dakos-et-al-2010-kéfi-et-al-2014">4. Spatial &amp; multivariate early-warning signals (Dakos et al. 2010; Kéfi et al. 2014)</a></li><li><a href="#references">References</a></li></ul><h2 id="Overview"><a class="docs-heading-anchor" href="#Overview">Overview</a><a id="Overview-1"></a><a class="docs-heading-anchor-permalink" href="#Overview" title="Permalink"></a></h2><p>Ecological regime shifts arise through three distinct mechanisms (Ashwin et al. 2012): <strong>bifurcation-induced tipping (B-tipping)</strong> when a slow parameter crosses a fold or Hopf boundary, <strong>noise-induced tipping (N-tipping)</strong> when stochastic fluctuations drive the state across a potential or quasipotential barrier, and <strong>rate-induced tipping (R-tipping)</strong> when environmental forcing outpaces the system’s ability to track a moving equilibrium.</p><p>This tutorial replicates four landmark studies using <code>DynamicalResilience.jl</code>:</p><ol><li><strong>May (1977) &amp; Scheffer et al. (2001):</strong> 2D fold–cusp bifurcation  continuation and 1D potential landscapes with Kramers escape-time  scaling in a grazed vegetation model, plus the 2D Hopf curve of the  Rosenzweig–MacArthur predator–prey model.</li><li><strong>Nolting &amp; Abbott (2016, <em>Ecology</em> 97:850–864):</strong> 2D  Freidlin–Wentzell quasipotential landscapes, gradient  vs. circulatory vector-field decomposition, and geometric minimum  action paths (gMAM; Heymann &amp; Vanden-Eijnden 2008) in non-gradient  ecosystems.</li><li><strong>Ashwin et al. (2012) &amp; Wieczorek et al. (2011):</strong> critical rate  bisection for R-tipping and Monte Carlo Kramers-slope verification  for N-tipping.</li><li><strong>Dakos et al. (2010, 2011) &amp; Kéfi et al. (2014):</strong> spatial  early-warning signals (Moran’s <span>$I$</span>, spatial variance, skewness, 2D  DFT spectral reddening) and multivariate community early-warning  indicators (dominant covariance and VAR(1) eigenvalues).</li></ol><pre><code class="language-julia hljs">using DynamicalResilience
+using OrdinaryDiffEqTsit5: Tsit5
+using StochasticDiffEq: EM
+using SciMLBase: ODEProblem, SDEProblem
+using LinearAlgebra, Printf, Random, Statistics
+using Plots
+gr()</code></pre><pre><code class="nohighlight hljs">Plots.GRBackend()</code></pre><h2 id="1.-May-(1977)-grazing-model:-2D-fold–cusp-continuation-and-1D-potential"><a class="docs-heading-anchor" href="#1.-May-(1977)-grazing-model:-2D-fold–cusp-continuation-and-1D-potential">1. May (1977) grazing model: 2D fold–cusp continuation &amp; 1D potential</a><a id="1.-May-(1977)-grazing-model:-2D-fold–cusp-continuation-and-1D-potential-1"></a><a class="docs-heading-anchor-permalink" href="#1.-May-(1977)-grazing-model:-2D-fold–cusp-continuation-and-1D-potential" title="Permalink"></a></h2><p>In May’s (1977) classic vegetation–herbivore model (revisited by Scheffer et al. 2001), biomass <span>$x$</span> grows logistically at rate <span>$r$</span> towards carrying capacity <span>$K$</span> while experiencing Type III saturating grazing at rate <span>$c$</span>:</p><p class="math-container">\[\frac{dx}{dt} = r x \left(1 - \frac{x}{K}\right) - c \frac{x^2}{x^2 + h^2}.\]</p><p>Analytically (with <span>$r = 1, h = 1$</span>), the two saddle-node (fold) branches meet at a codimension-2 <strong>cusp bifurcation</strong> at <span>$K_c = 3\sqrt{3} \approx 5.1962$</span>, <span>$c_c = 8/(3\sqrt{3}) \approx 1.5396$</span>, and <span>$x_c = \sqrt{3} \approx 1.7321$</span>. Below <span>$K_c$</span> grazing transitions are smooth; above <span>$K_c$</span>, the system exhibits hysteresis and abrupt collapse across the fold wedge.</p><pre><code class="language-julia hljs">f_may(u, p, t) = [p.r * u[1] * (1.0 - u[1] / p.K) - p.c * u[1]^2 / (u[1]^2 + p.h^2)]
+prob_may = ODEProblem(f_may, [5.0], (0.0, 1.0), (r = 1.0, h = 1.0, c = 2.1, K = 10.0))
+
+# Exact codimension-2 cusp via augmented Newton
+cp = cusp_point(prob_may, :c, :K, [1.8]; p1_init = 1.5, p2_init = 5.5)
+@printf(&quot;Cusp point:  K = %.6f (exact %.6f), c = %.6f (exact %.6f), x = %.6f (exact %.6f)\n&quot;,
+        cp.p2, 3 * sqrt(3), cp.p1, 8 / (3 * sqrt(3)), cp.u[1], sqrt(3))
+
+# Trace both fold branches from K = 12 down to K = 5.3
+K_grid = collect(range(12.0, 5.3; length = 60))
+fc_upper = fold_curve_2d(prob_may, :c, :K, [5.5], K_grid; p1_init = 3.1)
+fc_lower = fold_curve_2d(prob_may, :c, :K, [1.05], K_grid; p1_init = 1.8)
+
+# 1D potential landscape inside the bistable wedge (K = 10, c = 2.1)
+pot = potential_1d(prob_may, (0.02, 10.0); n = 500, sigma = 0.25)
+for b in pot.barriers
+    @printf(&quot;Attractor x* = %.3f -&gt; saddle %.3f (%s): ΔU = %.4f, V = 2ΔU = %.4f, τ_K(σ=0.25) = %.3e\n&quot;,
+            b.attractor, b.saddle, b.direction, b.barrier, b.quasipotential, b.kramers_time)
+end
+
+p1 = plot(fc_upper.p2, fc_upper.p1; lw = 2.2, label = &quot;Upper fold (collapse)&quot;,
+          xlabel = &quot;Carrying capacity K&quot;, ylabel = &quot;Grazing rate c&quot;,
+          title = &quot;May (1977) 2D fold–cusp diagram&quot;)
+plot!(p1, fc_lower.p2, fc_lower.p1; lw = 2.2, ls = :dash, label = &quot;Lower fold (recovery)&quot;)
+scatter!(p1, [cp.p2], [cp.p1]; ms = 7, color = :red, label = &quot;Cusp (3√3, 8/3√3)&quot;)
+scatter!(p1, [10.0], [2.1]; ms = 6, color = :black, label = &quot;Bistable point (10, 2.1)&quot;)
+
+p2 = plot(pot.x, pot.U; lw = 2.2, label = &quot;U(x)&quot;, xlabel = &quot;Vegetation biomass x&quot;,
+          ylabel = &quot;Potential U(x)&quot;, title = &quot;1D potential landscape (K=10, c=2.1)&quot;)
+scatter!(p2, [a.x for a in pot.attractors], [a.U for a in pot.attractors];
+         ms = 6, color = :forestgreen, label = &quot;Attractors&quot;)
+scatter!(p2, [s.x for s in pot.saddles], [s.U for s in pot.saddles];
+         ms = 6, markershape = :diamond, color = :crimson, label = &quot;Saddle&quot;)
+
+plot(p1, p2; layout = (1, 2), size = (920, 380))</code></pre><pre><code class="nohighlight hljs">Cusp point:  K = 5.196152 (exact 5.196152), c = 1.539601 (exact 1.539601), x = 1.732051 (exact 1.732051)
+Attractor x* = 0.617 -&gt; saddle 2.284 (right): ΔU = 0.2010, V = 2ΔU = 0.4019, τ_K(σ=0.25) = 1.033e+04
+Attractor x* = 7.100 -&gt; saddle 2.284 (left): ΔU = 1.5227, V = 2ΔU = 3.0453, τ_K(σ=0.25) = 2.553e+22</code></pre><p><img src="../01_tipping_quasipotentials_ews_files/figure-commonmark/cell-3-output-2.svg" alt/></p><p>In 2D predator–prey systems, <code>hopf_curve_2d</code> traces the codimension-1 Hopf boundary where equilibria lose stability to limit cycles (the Rosenzweig–MacArthur <em>paradox of enrichment</em>):</p><pre><code class="language-julia hljs">function f_rm(u, p, t)
+    N, P = u[1], u[2]
+    fr = p.a * N / (1.0 + p.a * p.h * N)
+    return [p.r * N * (1.0 - N / p.K) - fr * P, p.e * fr * P - p.m * P]
+end
+p_rm = (r = 1.0, K = 3.0, a = 1.0, h = 0.5, e = 0.6, m = 0.25)
+N0 = p_rm.m / (p_rm.a * (p_rm.e - p_rm.m * p_rm.h))
+K0 = 1.0 / (p_rm.a * p_rm.h) + 2.0 * N0
+P0 = p_rm.r * (1.0 - N0 / K0) * (1.0 + p_rm.a * p_rm.h * N0) / p_rm.a
+prob_rm = ODEProblem(f_rm, [N0, P0], (0.0, 1.0), p_rm)
+ms = collect(range(0.20, 0.55; length = 15))
+hc = hopf_curve_2d(prob_rm, :K, :m, [N0, P0], ms; p1_init = K0)
+max_err = maximum(abs(hc.p1[k] - (1 / (p_rm.a * p_rm.h) + 2 * ms[k] / (p_rm.a * (p_rm.e - ms[k] * p_rm.h))))
+                  for k in eachindex(ms))
+@printf(&quot;Rosenzweig–MacArthur Hopf curve: %d/%d converged, max error vs exact K_Hopf(m) = %.2e\n&quot;,
+        count(hc.is_hopf), length(ms), max_err)</code></pre><pre><code class="nohighlight hljs">Rosenzweig–MacArthur Hopf curve: 15/15 converged, max error vs exact K_Hopf(m) = 2.27e-10</code></pre><h2 id="2.-Nolting-and-Abbott-(2016):-2D-non-gradient-quasipotentials-and-gMAM"><a class="docs-heading-anchor" href="#2.-Nolting-and-Abbott-(2016):-2D-non-gradient-quasipotentials-and-gMAM">2. Nolting &amp; Abbott (2016): 2D non-gradient quasipotentials &amp; gMAM</a><a id="2.-Nolting-and-Abbott-(2016):-2D-non-gradient-quasipotentials-and-gMAM-1"></a><a class="docs-heading-anchor-permalink" href="#2.-Nolting-and-Abbott-(2016):-2D-non-gradient-quasipotentials-and-gMAM" title="Permalink"></a></h2><p>Most multi-species ecological models are <strong>non-gradient</strong>: their vector field cannot be written as <span>$f = -\nabla U$</span>, so no classical potential exists. Freidlin–Wentzell theory generalises the potential to the <strong>quasipotential</strong> <span>$V(x)$</span>, decomposing any smooth vector field into an orthogonal gradient part and a circulatory (rotational) part (Nolting &amp; Abbott 2016, <em>Ecology</em> 97:850–864):</p><p class="math-container">\[f(x, y) = f_{\text{grad}}(x, y) + f_{\text{circ}}(x, y), \qquad
+f_{\text{grad}} = -\tfrac{1}{2}\nabla V, \qquad
+\langle f_{\text{grad}}, f_{\text{circ}} \rangle = 0.\]</p><p>We examine two non-gradient systems:</p><ol><li>A <strong>spiraling rotational double well</strong>  <span>$f(x, y) = (x - x^3 + \omega y,\; -y + \omega(x - x^3))$</span>  (<span>$\omega = 0.8$</span>), where circulation bends the minimum action  transition path dramatically off the <span>$x$</span>-axis even though the exact  Freidlin–Wentzell barrier remains <span>$V = 2\Delta U = 0.5$</span>.</li><li>An <strong>asymmetric bistable competitive community</strong> with small  immigration, where forward and reverse quasipotential barriers  differ (<span>$V_{1\to 2} \neq V_{2\to 1}$</span>), causing asymmetric basin  depths that local eigenvalues alone cannot predict.</li></ol><pre><code class="language-julia hljs"># 1. Rotational non-gradient double well (exact V = 0.5, nonzero curl)
+ω = 0.8
+f_rot(u, p, t) = [(u[1] - u[1]^3) + ω * u[2], -u[2] + ω * (u[1] - u[1]^3)]
+prob_rot = ODEProblem(f_rot, [-1.0, 0.0], (0.0, 1.0))
+
+xs_q = collect(range(-1.5, 1.5; length = 61))
+ys_q = collect(range(-1.2, 1.2; length = 49))
+qp = quasipotential_2d(prob_rot, [-1.0, 0.0], xs_q, ys_q; radius = 3)
+map_rot = minimum_action_path(prob_rot, [-1.0, 0.0], [1.0, 0.0]; n_points = 55, max_iter = 600)
+
+# 2. Asymmetric non-gradient bistable 2-species competition
+f_comp(u, p, t) = [u[1] * (1.0 - u[1] - 1.8 * u[2]) + 0.02,
+                   u[2] * (1.0 - u[2] - 1.6 * u[1]) + 0.03]
+prob_comp = ODEProblem(f_comp, [1.0, 0.02], (0.0, 1.0))
+eq1 = steady_state(prob_comp, [1.0, 0.02]).u
+eq2 = steady_state(prob_comp, [0.02, 1.0]).u
+m12 = minimum_action_path(prob_comp, eq1, eq2; n_points = 50, max_iter = 500)
+m21 = minimum_action_path(prob_comp, eq2, eq1; n_points = 50, max_iter = 500)
+
+@printf(&quot;Rotational double well (ω=%.1f): gMAM V = %.4f (exact 0.5000), max |y| along instanton = %.3f\n&quot;,
+        ω, map_rot.quasipotential, maximum(abs, map_rot.path[2, :]))
+@printf(&quot;Asymmetric competition: V(eq1 -&gt; eq2) = %.5f, V(eq2 -&gt; eq1) = %.5f (ratio %.2fx)\n&quot;,
+        m12.quasipotential, m21.quasipotential, m21.quasipotential / m12.quasipotential)
+
+p_qp = contourf(qp.xs, qp.ys, clamp.(qp.V&#39;, 0.0, 1.2); levels = 20, color = :viridis,
+                xlabel = &quot;x&quot;, ylabel = &quot;y&quot;, title = &quot;2D quasipotential V(x,y) &amp; gMAM instanton&quot;)
+plot!(p_qp, map_rot.path[1, :], map_rot.path[2, :]; lw = 2.8, color = :white,
+      label = &quot;gMAM path (-1→+1)&quot;)
+scatter!(p_qp, [-1.0, 1.0], [0.0, 0.0]; ms = 6, color = :cyan, label = &quot;Attractors&quot;)
+scatter!(p_qp, [map_rot.saddle[1]], [map_rot.saddle[2]]; ms = 7, markershape = :diamond,
+         color = :red, label = &quot;Saddle&quot;)
+
+# Show asymmetric competition instantons in phase space
+p_as = plot(m12.path[1, :], m12.path[2, :]; lw = 2.5, label = @sprintf(&quot;eq1→eq2 (V=%.4f)&quot;, m12.quasipotential),
+            xlabel = &quot;Species 1&quot;, ylabel = &quot;Species 2&quot;, title = &quot;Asymmetric non-gradient transition paths&quot;)
+plot!(p_as, m21.path[1, :], m21.path[2, :]; lw = 2.5, ls = :dash,
+      label = @sprintf(&quot;eq2→eq1 (V=%.4f)&quot;, m21.quasipotential))
+scatter!(p_as, [eq1[1], eq2[1]], [eq1[2], eq2[2]]; ms = 6, color = :forestgreen, label = &quot;Attractors&quot;)
+scatter!(p_as, [m12.saddle[1]], [m12.saddle[2]]; ms = 7, markershape = :diamond,
+         color = :crimson, label = &quot;Saddle&quot;)
+
+plot(p_qp, p_as; layout = (1, 2), size = (940, 390))</code></pre><pre><code class="nohighlight hljs">Rotational double well (ω=0.8): gMAM V = 0.5024 (exact 0.5000), max |y| along instanton = 0.217
+Asymmetric competition: V(eq1 -&gt; eq2) = 0.01184, V(eq2 -&gt; eq1) = 0.06802 (ratio 5.74x)</code></pre><p><img src="../01_tipping_quasipotentials_ews_files/figure-commonmark/cell-5-output-2.svg" alt/></p><h2 id="3.-Rate-induced-(R-)-and-noise-induced-(N-)-tipping-(Ashwin-et-al.-2012)"><a class="docs-heading-anchor" href="#3.-Rate-induced-(R-)-and-noise-induced-(N-)-tipping-(Ashwin-et-al.-2012)">3. Rate-induced (R-) and noise-induced (N-) tipping (Ashwin et al. 2012)</a><a id="3.-Rate-induced-(R-)-and-noise-induced-(N-)-tipping-(Ashwin-et-al.-2012)-1"></a><a class="docs-heading-anchor-permalink" href="#3.-Rate-induced-(R-)-and-noise-induced-(N-)-tipping-(Ashwin-et-al.-2012)" title="Permalink"></a></h2><p>Even when every frozen-parameter equilibrium is linearly stable, forcing a parameter too rapidly can knock a trajectory out of the moving basin of attraction (<strong>R-tipping</strong>). Consider Ashwin et al.’s (2012) moving saddle-node model <span>$\dot{x} = (x + \lambda(t))^2 - 1$</span> with bounded shift <span>$\lambda(t) = L \tanh(r t / L)$</span> (<span>$L = 4$</span>): every frozen equilibrium <span>$x^*(\lambda) = -\lambda - 1$</span> has eigenvalue <span>$-2 &lt; 0$</span>, yet above a sharp critical rate <span>$r_c$</span> the state escapes.</p><p>Meanwhile, for stochastic double-well dynamics <span>$dx = (x - x^3)\,dt + \sigma\,dW$</span>, <code>noise_tipping_probability</code> estimates escape probabilities and censoring-adjusted mean first-passage times across noise levels <span>$\sigma$</span>, recovering the Freidlin–Wentzell Kramers slope <span>$V = 2\Delta U = 0.5$</span> from <span>$\log(\text{MFPT})$</span> vs. <span>$1/\sigma^2$</span>.</p><pre><code class="language-julia hljs">L_shift = 4.0
+prob_rtip(r) = ODEProblem((u, p, t) -&gt; [(u[1] + L_shift * tanh(p * t / L_shift))^2 - 1.0],
+                          [-1.0], (0.0, 40.0), r)
+tipped_r(u) = !isfinite(u[1]) || u[1] &gt; -1.0
+
+rates = collect(range(0.4, 3.0; length = 18))
+rscan = rate_tipping_scan(prob_rtip, rates; alg = Tsit5(), tipped_pred = tipped_r)
+lo, hi = rscan.critical_rate_bracket
+rc = critical_tipping_rate(prob_rtip, lo, hi; alg = Tsit5(), tipped_pred = tipped_r, tol = 1e-4)
+@printf(&quot;R-tipping critical rate (L = %.1f tanh shift): r_c = %.5f (bracket [%.4f, %.4f])\n&quot;,
+        L_shift, rc.rate, rc.bracket[1], rc.bracket[2])
+
+# N-tipping Kramers slope verification on double well (exact V = 2ΔU = 0.5)
+sde_dw = SDEProblem((u, p, t) -&gt; [u[1] - u[1]^3], (u, p, t) -&gt; [1.0], [1.0], (0.0, 40.0))
+sigmas = [0.42, 0.48, 0.56, 0.68, 0.82]
+ntip = noise_tipping_probability(sde_dw, sigmas; n_trials = 200, alg = EM(),
+                                 tipped_pred = u -&gt; u[1] &lt; -0.5,
+                                 check_dt = 0.2, dt = 0.02, adaptive = false,
+                                 rng = Xoshiro(2026))
+@printf(&quot;N-tipping Kramers slope: %.3f (exact V = 0.500, R² = %.3f)\n&quot;,
+        ntip.kramers_slope, ntip.kramers_r2)
+
+p_r = scatter(rscan.rates, Float64.(rscan.tipped); ms = 6, color = :navy,
+              xlabel = &quot;Forcing rate r&quot;, ylabel = &quot;Tipped (0 = tracked, 1 = escaped)&quot;,
+              title = &quot;Ashwin et al. (2012) R-tipping scan&quot;, label = &quot;Rate scan&quot;)
+vline!(p_r, [rc.rate]; lw = 2, ls = :dash, color = :crimson,
+       label = @sprintf(&quot;r_c = %.3f&quot;, rc.rate))
+
+inv_s2 = 1.0 ./ (ntip.sigmas .^ 2)
+p_n = scatter(inv_s2, log.(ntip.mfpt_mle); ms = 6, color = :darkorange,
+              xlabel = &quot;1 / σ²&quot;, ylabel = &quot;log(MFPT_MLE)&quot;,
+              title = &quot;Kramers N-tipping scaling (double well)&quot;, label = &quot;Monte Carlo&quot;)
+plot!(p_n, inv_s2, ntip.kramers_intercept .+ ntip.kramers_slope .* inv_s2;
+      lw = 2, color = :black, label = @sprintf(&quot;slope = %.2f (exact 0.50)&quot;, ntip.kramers_slope))
+
+plot(p_r, p_n; layout = (1, 2), size = (920, 380))</code></pre><pre><code class="nohighlight hljs">R-tipping critical rate (L = 4.0 tanh shift): r_c = 2.25882 (bracket [2.2587, 2.2589])
+N-tipping Kramers slope: 0.537 (exact V = 0.500, R² = 0.990)</code></pre><p><img src="../01_tipping_quasipotentials_ews_files/figure-commonmark/cell-6-output-2.svg" alt/></p><h2 id="4.-Spatial-and-multivariate-early-warning-signals-(Dakos-et-al.-2010;-Kéfi-et-al.-2014)"><a class="docs-heading-anchor" href="#4.-Spatial-and-multivariate-early-warning-signals-(Dakos-et-al.-2010;-Kéfi-et-al.-2014)">4. Spatial &amp; multivariate early-warning signals (Dakos et al. 2010; Kéfi et al. 2014)</a><a id="4.-Spatial-and-multivariate-early-warning-signals-(Dakos-et-al.-2010;-Kéfi-et-al.-2014)-1"></a><a class="docs-heading-anchor-permalink" href="#4.-Spatial-and-multivariate-early-warning-signals-(Dakos-et-al.-2010;-Kéfi-et-al.-2014)" title="Permalink"></a></h2><p>In spatially extended ecosystems (such as dryland vegetation), critical slowing down manifests as rising <strong>spatial variance</strong>, <strong>lag-1 Moran’s <span>$I$</span> spatial autocorrelation</strong>, and <strong>2D DFT low-frequency reddening</strong> across lattice snapshots (<code>spatial_ews</code>). In multi-species communities without spatial maps, <code>multivariate_ews</code> tracks the dominant eigenvalue of the rolling sample covariance matrix (<code>max_cov_eig</code>) and the spectral radius of the local VAR(1) matrix (<code>max_ar1_eig</code>).</p><pre><code class="language-julia hljs">rng = Xoshiro(42)
+
+# Simulate 8 snapshots of a 24×24 coupled spatial vegetation lattice approaching a fold
+nr, nc = 24, 24
+c_vals = collect(range(1.6, 2.55; length = 8))
+snaps = Matrix{Float64}[]
+for c_cur in c_vals
+    # Start near high-vegetation state and integrate noisy diffusive May grazing PDE
+    Z = fill(5.0, nr, nc) .+ 0.2 .* randn(rng, nr, nc)
+    dt_p = 0.05
+    D_diff = 0.35
+    for _ in 1:180
+        Zn = similar(Z)
+        for j in 1:nc, i in 1:nr
+            ip, im = (i == nr ? 1 : i + 1), (i == 1 ? nr : i - 1)
+            jp, jm = (j == nc ? 1 : j + 1), (j == 1 ? nc : j - 1)
+            lap = Z[ip, j] + Z[im, j] + Z[i, jp] + Z[i, jm] - 4.0 * Z[i, j]
+            x = max(Z[i, j], 0.01)
+            drift = x * (1.0 - x / 10.0) - c_cur * x^2 / (x^2 + 1.0)
+            Zn[i, j] = max(0.01, x + dt_p * (drift + D_diff * lap) + 0.12 * sqrt(dt_p) * randn(rng))
+        end
+        Z = Zn
+    end
+    push!(snaps, Z)
+end
+
+sews = spatial_ews(snaps; t = c_vals, periodic = true)
+@printf(&quot;Spatial EWS Kendall τ: variance = %+.2f, Moran&#39;s I = %+.2f, DFT reddening = %+.2f\n&quot;,
+        sews.tau_variance, sews.tau_moran_i, sews.tau_dft_ratio)
+
+# Multivariate community EWS on a 3-species VAR(1) approaching a transition
+T_m = 160
+X_comm = zeros(Float64, T_m, 3)
+A_comm = [0.48 0.12 0.04; 0.09 0.44 0.10; 0.04 0.08 0.38]
+for t in 2:T_m
+    sc = 0.55 + 0.80 * (t - 1) / (T_m - 1)
+    X_comm[t, :] = (sc .* A_comm) * X_comm[t - 1, :] .+ (0.06 + 0.12 * (t - 1) / (T_m - 1)) .* randn(rng, 3)
+end
+mews = multivariate_ews(X_comm; window = 50, detrend = :none)
+@printf(&quot;Multivariate EWS Kendall τ: max_cov_eig = %+.2f, max_ar1_eig = %+.2f, mean_ar1 = %+.2f\n&quot;,
+        mews.tau_max_cov_eig, mews.tau_max_ar1_eig, mews.tau_mean_ar1)
+
+p_sp = plot(c_vals, sews.moran_i; lw = 2.2, marker = :circle, label = &quot;Moran&#39;s I&quot;,
+            xlabel = &quot;Grazing pressure c&quot;, ylabel = &quot;Spatial indicator&quot;,
+            title = &quot;Spatial EWS approaching fold&quot;)
+plot!(p_sp, c_vals, sews.dft_low_freq_ratio; lw = 2.2, marker = :square,
+      label = &quot;DFT low-freq ratio&quot;)
+
+p_mv = plot(mews.t, mews.max_cov_eig; lw = 2.2, label = @sprintf(&quot;max_cov_eig (τ=%.2f)&quot;, mews.tau_max_cov_eig),
+            xlabel = &quot;Time&quot;, ylabel = &quot;Indicator&quot;, title = &quot;Multivariate EWS (3-species community)&quot;)
+plot!(p_mv, mews.t, mews.max_ar1_eig; lw = 2.2, ls = :dash,
+      label = @sprintf(&quot;max_ar1_eig (τ=%.2f)&quot;, mews.tau_max_ar1_eig))
+
+plot(p_sp, p_mv; layout = (1, 2), size = (920, 380))</code></pre><pre><code class="nohighlight hljs">Spatial EWS Kendall τ: variance = +0.71, Moran&#39;s I = +0.64, DFT reddening = +0.64
+Multivariate EWS Kendall τ: max_cov_eig = +0.92, max_ar1_eig = +0.56, mean_ar1 = +0.88</code></pre><p><img src="../01_tipping_quasipotentials_ews_files/figure-commonmark/cell-7-output-2.svg" alt/></p><h2 id="References"><a class="docs-heading-anchor" href="#References">References</a><a id="References-1"></a><a class="docs-heading-anchor-permalink" href="#References" title="Permalink"></a></h2><ul><li>Ashwin, P., Wieczorek, S., Vitolo, R., &amp; Cox, P. (2012). Tipping points in open systems: bifurcation, noise-induced and rate-dependent examples in the climate system. <em>Phil. Trans. R. Soc. A</em>, 370, 1166–1184.</li><li>Dakos, V., Kéfi, S., Rietkerk, M., van Nes, E. H., &amp; Scheffer, M. (2011). Slowing down in spatially patterned ecosystems at the brink of collapse. <em>Am. Nat.</em>, 177, E153–E166.</li><li>Heymann, M., &amp; Vanden-Eijnden, E. (2008). The geometric minimum action method: a least action principle on the space of curves. <em>Comm. Pure Appl. Math.</em>, 61, 1052–1117.</li><li>Kéfi, S., Guttal, V., Brock, W. A., et al. (2014). Early warning signals of ecological transitions: methods for spatial patterns. <em>PLoS ONE</em>, 9, e92097.</li><li>May, R. M. (1977). Thresholds and breakpoints in ecosystems with a multiplicity of stable states. <em>Nature</em>, 269, 471–477.</li><li>Nolting, B. C., &amp; Abbott, K. C. (2016). Balls, cups, and quasi-potentials: quantifying stability in stochastic systems. <em>Ecology</em>, 97, 850–864.</li><li>Scheffer, M., Carpenter, S., Foley, J. A., Folke, C., &amp; Walker, B. (2001). Catastrophic shifts in ecosystems. <em>Nature</em>, 413, 591–596.</li><li>Wieczorek, S., Ashwin, P., Luke, C. M., &amp; Cox, P. M. (2011). Excitability in ramped systems: the compost-bomb instability. <em>Proc. R. Soc. A</em>, 467, 1243–1269.</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../../">« Home</a><a class="docs-footer-nextpage" href="../../api/">API Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 20:15">Friday 4 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
