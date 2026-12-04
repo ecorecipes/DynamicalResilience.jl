@@ -31,6 +31,8 @@ export potential_1d, kramers_escape_time, minimum_action_path, quasipotential_2d
 export rate_tipping_scan, critical_tipping_rate, noise_tipping_probability
 export fold_curve_2d, cusp_point, hopf_curve_2d
 export kendall_tau, spatial_ews, multivariate_ews
+export IrregularEWSResult, irregular_ews, DebiasedEWSResult, debiased_ews,
+    ews_blackwell_channel
 export ResilienceDecisionProblem, ResilienceEvaluation, ResilienceDrawEnsemble, resilience_outcome
 # re-exported from ResilienceCore, so that `using DynamicalResilience` is enough for the common case
 export linearise, resilience, reactivity, isstable, ContinuousJacobian, DiscreteJacobian
@@ -47,6 +49,7 @@ include("simulation.jl")
 include("quasipotential.jl")
 include("tipping.jl")
 include("spatial_ews.jl")
+include("ews_noisy.jl")
 include("decision_interface.jl")
 
 end

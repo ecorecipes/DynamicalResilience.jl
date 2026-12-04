@@ -94,6 +94,10 @@ ramped_series
 early_warning
 multivariate_ews
 spatial_ews
+IrregularEWSResult
+irregular_ews
+DebiasedEWSResult
+debiased_ews
 kendall_tau
 ```
 
@@ -104,6 +108,7 @@ ResilienceDecisionProblem
 ResilienceEvaluation
 ResilienceDrawEnsemble
 resilience_outcome
+ews_blackwell_channel
 ```
 
 ## Re-exported from ResilienceCore

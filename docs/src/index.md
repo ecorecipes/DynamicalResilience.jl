@@ -16,7 +16,8 @@ computes univariate, multivariate, and spatial early-warning signals:
 | how far is the threshold? | [`resilience_along`](@ref), [`fold_curve_2d`](@ref), [`cusp_point`](@ref), [`hopf_curve_2d`](@ref) | 1D continuation and 2D codimension-2 fold, cusp, and Hopf curves |
 | how deep is the basin barrier? | [`potential_1d`](@ref), [`kramers_escape_time`](@ref), [`minimum_action_path`](@ref), [`quasipotential_2d`](@ref) | 1D potentials, Kramers escape times, gMAM transition paths, and 2D quasipotential decomposition |
 | will fast forcing or noise tip the system? | [`rate_tipping_scan`](@ref), [`critical_tipping_rate`](@ref), [`noise_tipping_probability`](@ref) | R-tipping critical rate and N-tipping escape probability / MFPT / Kramers slope |
-| are early warnings rising? | [`early_warning`](@ref), [`multivariate_ews`](@ref), [`spatial_ews`](@ref), [`kendall_tau`](@ref) | rolling univariate, multivariate, and spatial EWS with Kendall's τ trends |
+| are early warnings rising? | [`early_warning`](@ref), [`multivariate_ews`](@ref), [`spatial_ews`](@ref), [`irregular_ews`](@ref), [`debiased_ews`](@ref), [`kendall_tau`](@ref) | rolling univariate, multivariate, spatial, irregular-sampling, and noise-debiased EWS with Kendall's τ trends |
+| how informative is an EWS? | [`ews_blackwell_channel`](@ref) | calibrated `DecisionAnalysis.Experiment` channel and Blackwell deficiency across safe vs near-tipping regimes |
 | how uncertain is resilience? | [`metrics_over`](@ref) | metrics and quantiles over parameter draws, with counts of draws without a stable equilibrium |
 
 No ODE solver is a dependency. Functions that integrate take the algorithm as `alg`, for

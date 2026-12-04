@@ -17,7 +17,13 @@ using Test
     include("test_quasipotential.jl")
     include("test_tipping.jl")
     include("test_spatial_ews.jl")
+    include("test_ews_noisy.jl")
     include("test_decision_interface.jl")
+    # Stub test BEFORE loading DecisionAnalysis weak dependency
+    @testset "DecisionAnalysis extension stub before loading" begin
+        @test_throws ArgumentError ews_blackwell_channel([0.1, 0.2], [0.8, 0.9])
+    end
+    include("test_decision_analysis_ext.jl")
     include("test_closures.jl")
     include("test_validation.jl")
     include("test_docstrings.jl")
