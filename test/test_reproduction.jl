@@ -1,3 +1,5 @@
+using ForwardDiff
+
 # SIR with births and deaths (R0 = β / (γ + μ)) and SEIR (R0 = β σ / ((σ + μ)(γ + μ)))
 sir(u, p, t) = [
     p.μ - p.β * u[1] * u[2] - p.μ * u[1],
@@ -37,4 +39,24 @@ seir_new(u, p, t) = [p.β * u[1] * u[3], 0.0]
     prob = ODEProblem(sir, [1.0, 0.0, 0.0], (0.0, 1.0), p)
     @test_throws ArgumentError reproduction_number(prob, [0.5, 0.0, 0.0]; infected = [2], new_infections = sir_new)
     @test_throws ArgumentError reproduction_number(prob, [1.0, 0.0, 0.0]; infected = [2, 3], new_infections = sir_new)
+
+    # ORG-014: wrong split (recovery put into new_infections as negative term) must throw
+    seir_wrong_new(u, p, t) = [p.β * u[1] * u[3], -p.γ * u[3]]
+    p_seir = (β = 1.5, σ = 0.2, γ = 0.25, μ = 0.01)
+    prob_seir = ODEProblem(seir!, [1.0, 0.0, 0.0, 0.0], (0.0, 1.0), p_seir)
+    @test_throws ArgumentError reproduction_number(
+        prob_seir, [1.0, 0.0, 0.0, 0.0];
+        infected = [2, 3], new_infections = seir_wrong_new
+    )
+
+    # ORG-064: ForwardDiff.derivative of R0 w.r.t. transmission rate β
+    dR0_dβ = ForwardDiff.derivative(
+        b -> reproduction_number(
+            prob_seir, [1.0, 0.0, 0.0, 0.0];
+            infected = [2, 3], new_infections = seir_new,
+            p = (β = b, σ = 0.2, γ = 0.25, μ = 0.01)
+        ).R0,
+        1.5
+    )
+    @test isapprox(dR0_dβ, 0.2 / ((0.2 + 0.01) * (0.25 + 0.01)); rtol = 1.0e-10)
 end

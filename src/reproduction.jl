@@ -26,13 +26,14 @@ function reproduction_number(
         new_infections, p = prob.p, t = first(prob.tspan), check::Bool = true,
         tol::Real = 1.0e-8
     )
-    x = Vector{Float64}(dfe)
+    T = float(promote_type(eltype(dfe), _param_eltype(p)))
+    x = Vector{T}(dfe)
     idx = collect(Int, infected)
     isempty(idx) && throw(ArgumentError("`infected` must list at least one state"))
     all(i -> 1 <= i <= length(x), idx) || throw(ArgumentError("`infected` has indices outside 1:$(length(x))"))
     if check
         r = residual_norm(prob, x, p, t)
-        bound = tol * max(1.0, norm(x, Inf))
+        bound = tol * max(one(T), norm(x, Inf))
         r <= bound || throw(ArgumentError("dfe is not an equilibrium: ‖f(dfe)‖∞ = $r > $bound"))
         n0 = norm(new_infections(x, p, t), Inf)
         n0 <= bound || throw(ArgumentError("new_infections(dfe) is not zero ($n0): dfe is not disease free"))
@@ -42,8 +43,12 @@ function reproduction_number(
         throw(ArgumentError("new_infections returns $(length(newinf(x))) rates for $(length(idx)) infected states"))
     Fall = ForwardDiff.jacobian(newinf, x)
     Jall = rhs_jacobian(prob, x, p, t)
-    F = Matrix{Float64}(Fall[:, idx])
+    if check
+        J_primal = Float64.(ForwardDiff.value.(Jall))
+        EcologicalInterfaces.validate_dfe_subsystem(J_primal, idx; tol = max(Float64(tol), 1.0e-8))
+    end
+    F = Matrix(Fall[:, idx])
     V = F .- Jall[idx, idx]
-    K = F / V
-    return (R0 = maximum(abs, eigvals(K)), F = F, V = V, K = K)
+    ngm = EcologicalInterfaces.next_generation(F, V; check = check)
+    return (R0 = ngm.r0, F = ngm.F, V = ngm.V, K = ngm.K)
 end
