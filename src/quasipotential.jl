@@ -300,11 +300,22 @@ end
 
 # ─── Geometric Minimum Action Method (gMAM; Heymann & Vanden-Eijnden 2008) ────
 
+function _eval_diffusion_inv(diffusion, x::AbstractVector{T}, d::Int) where {T}
+    if diffusion === nothing
+        return nothing
+    elseif diffusion isa AbstractMatrix
+        return inv(Matrix{Float64}(diffusion))
+    else
+        Dm = diffusion(x)
+        return inv(Matrix{T}(Dm))
+    end
+end
+
 function _gmam_action_value(
         prob::ODEProblem, z::AbstractVector{T},
         x_start::Vector{Float64},
         x_end::Vector{Float64}, d::Int, n_points::Int, p, t,
-        eps_reg::Float64
+        eps_reg::Float64, Dinv_const = nothing, diffusion_fn = nothing
     ) where {T}
     eps2 = eps_reg * eps_reg
     total = zero(T)
@@ -314,38 +325,57 @@ function _gmam_action_value(
         p1 = k == n_points - 1 ? x_end : view(z, ((k - 1) * d + 1):(k * d))
         mid = Vector{T}(undef, d)
         Δ = Vector{T}(undef, d)
-        Δ2 = zero(T)
         for j in 1:d
             v0 = T(p0[j])
             v1 = T(p1[j])
             mid[j] = T(0.5) * (v0 + v1)
-            dj = v1 - v0
-            Δ[j] = dj
-            Δ2 += dj * dj
+            Δ[j] = v1 - v0
         end
         fm = rhs(prob, mid, p, t)
-        f2 = zero(T)
-        dot_val = zero(T)
-        for j in 1:d
-            fj = T(fm[j])
-            f2 += fj * fj
-            dot_val += Δ[j] * fj
+        if Dinv_const === nothing && diffusion_fn === nothing
+            Δ2 = zero(T)
+            f2 = zero(T)
+            dot_val = zero(T)
+            for j in 1:d
+                dj = Δ[j]
+                fj = T(fm[j])
+                Δ2 += dj * dj
+                f2 += fj * fj
+                dot_val += dj * fj
+            end
+            total += sqrt(Δ2 + eps2) * sqrt(f2 + eps2) - dot_val
+        else
+            Dinv = Dinv_const !== nothing ? Dinv_const : inv(Matrix{T}(diffusion_fn(mid)))
+            fvec = Vector{T}(undef, d)
+            for j in 1:d
+                fvec[j] = T(fm[j])
+            end
+            DΔ = Dinv * Δ
+            Df = Dinv * fvec
+            Δ2 = dot(Δ, DΔ)
+            f2 = dot(fvec, Df)
+            dot_val = dot(Δ, Df)
+            total += sqrt(Δ2 + eps2) * sqrt(f2 + eps2) - dot_val
         end
-        total += sqrt(Δ2 + eps2) * sqrt(f2 + eps2) - dot_val
     end
     return total
 end
 
-function _reparameterize_equal_arclength(Φ::Matrix{Float64})
+function _reparameterize_equal_arclength(Φ::Matrix{Float64}, Dinv = nothing)
     d, n = size(Φ)
     cum = zeros(Float64, n)
     for k in 1:(n - 1)
-        seg = 0.0
-        for j in 1:d
-            diff = Φ[j, k + 1] - Φ[j, k]
-            seg += diff * diff
+        if Dinv === nothing
+            seg = 0.0
+            for j in 1:d
+                diff = Φ[j, k + 1] - Φ[j, k]
+                seg += diff * diff
+            end
+            cum[k + 1] = cum[k] + sqrt(seg)
+        else
+            Δ = Φ[:, k + 1] .- Φ[:, k]
+            cum[k + 1] = cum[k] + sqrt(max(0.0, dot(Δ, Dinv * Δ)))
         end
-        cum[k + 1] = cum[k] + sqrt(seg)
     end
     total_len = cum[end]
     total_len <= 1.0e-15 && return copy(Φ)
@@ -412,7 +442,10 @@ end
 
 """
     minimum_action_path(prob::ODEProblem, x_start, x_end; p = prob.p, t = first(prob.tspan),
-                        n_points = 50, max_iter = 500, tol = 1e-7, init_path = nothing)
+                        n_points = 50, max_iter = 500, tol = 1e-7, init_path = nothing,
+                        diffusion = nothing, domain_proj = nothing)
+        -> (path, quasipotential, action, cumulative_action, saddle, converged, iterations)
+    minimum_action_path(f::Function, x_start, x_end; kwargs...)
         -> (path, quasipotential, action, cumulative_action, saddle, converged, iterations)
 
 Compute the Freidlin–Wentzell minimum action path (instanton) from `x_start` to `x_end` for a
@@ -420,18 +453,19 @@ general (possibly non-gradient) ODE drift ``\\dot{x} = f(x)`` using the Heymann 
 (2008) **Geometric Minimum Action Method (gMAM)** with exact `ForwardDiff` gradients,
 L-BFGS quasi-Newton steps, and equal-arclength reparameterisation.
 
-The discrete geometric action minimised is
+The discrete ``D^{-1}``-weighted geometric action minimised is
 
 ```math
-V(\\phi) = \\int_0^1 \\bigl(\\|\\phi'(s)\\|\\,\\|f(\\phi(s))\\| - \\langle \\phi'(s), f(\\phi(s)) \\rangle\\bigr)\\,ds,
+V(\\phi) = \\int_0^1 \\bigl(\\|\\phi'(s)\\|_{D^{-1}}\\,\\|f(\\phi(s))\\|_{D^{-1}} - \\langle \\phi'(s), f(\\phi(s)) \\rangle_{D^{-1}}\\bigr)\\,ds,
 ```
 
 which equals the Freidlin–Wentzell quasipotential ``V(x_{\\text{start}}, x_{\\text{end}})``
-governing rare transitions ``\\mathbb{P} \\asymp \\exp(-V/\\sigma^2)`` under isotropic additive
-noise ``\\sigma\\,dW_t``. For a gradient system ``f = -\\nabla U``,
-`quasipotential` equals ``2(U_{\\text{saddle}} - U_{\\text{start}})`` and
-`action = quasipotential / 2` equals the Nolting–Abbott (2016) potential barrier
-``\\Delta U = U_{\\text{saddle}} - U_{\\text{start}}`` (so `quasipotential == 2 * action`).
+governing rare transitions ``\\mathbb{P} \\asymp \\exp(-V/\\sigma^2)`` under diffusion covariance
+``D = G G^\\top`` (isotropic `I` when `diffusion === nothing`, a constant symmetric
+positive-definite matrix `D`, or a state-dependent callable `D(x)`). Optional `domain_proj(x)`
+projects interior path nodes onto a forward-invariant ecological domain (such as a simplex).
+Every converged admissible path yields a valid **upper bound** ``V_{\\text{gMAM}} \\ge V_{\\text{true}}``.
+The closure form accepts an autonomous vector field `f(x)` returning a vector.
 
 Returns:
 - `path`: `d × n_points` matrix of states along the converged path;
@@ -447,7 +481,9 @@ function minimum_action_path(
         x_end::AbstractVector{<:Real}; p = prob.p,
         t = first(prob.tspan), n_points::Integer = 50,
         max_iter::Integer = 500, tol::Real = 1.0e-7,
-        init_path::Union{Nothing, AbstractMatrix{<:Real}} = nothing
+        init_path::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+        diffusion = nothing,
+        domain_proj = nothing
     )
     xs = collect(Float64, x_start)
     xe = collect(Float64, x_end)
@@ -459,11 +495,23 @@ function minimum_action_path(
     max_it = Int(max_iter)
     max_it >= 1 || throw(ArgumentError("max_iter must be at least 1"))
 
+    Dinv_const = if diffusion === nothing
+        nothing
+    elseif diffusion isa AbstractMatrix
+        size(diffusion) == (d, d) ||
+            throw(DimensionMismatch("diffusion matrix must be ($d, $d), got $(size(diffusion))"))
+        inv(Matrix{Float64}(diffusion))
+    else
+        nothing
+    end
+    diffusion_fn = (diffusion !== nothing && !(diffusion isa AbstractMatrix)) ? diffusion : nothing
+
     Φ = if init_path === nothing
         M = Matrix{Float64}(undef, d, N)
         for k in 1:N
             s = (k - 1) / (N - 1)
-            M[:, k] .= (1.0 - s) .* xs .+ s .* xe
+            pt = (1.0 - s) .* xs .+ s .* xe
+            M[:, k] .= (domain_proj === nothing || k == 1 || k == N) ? pt : collect(Float64, domain_proj(pt))
         end
         M
     else
@@ -472,12 +520,27 @@ function minimum_action_path(
         M = Matrix{Float64}(init_path)
         M[:, 1] .= xs
         M[:, N] .= xe
-        _reparameterize_equal_arclength(M)
+        if domain_proj !== nothing
+            for k in 2:(N - 1)
+                M[:, k] .= collect(Float64, domain_proj(M[:, k]))
+            end
+        end
+        _reparameterize_equal_arclength(M, Dinv_const)
     end
 
     eps_reg = 1.0e-10
-    obj = let prob = prob, xs = xs, xe = xe, d = d, N = N, p = p, t = t, eps_reg = eps_reg
-        z -> _gmam_action_value(prob, z, xs, xe, d, N, p, t, eps_reg)
+    obj = let prob = prob, xs = xs, xe = xe, d = d, N = N, p = p, t = t,
+            eps_reg = eps_reg, Dinv_const = Dinv_const, diffusion_fn = diffusion_fn
+        z -> _gmam_action_value(prob, z, xs, xe, d, N, p, t, eps_reg, Dinv_const, diffusion_fn)
+    end
+
+    function _project_z(zv::Vector{Float64})
+        domain_proj === nothing && return zv
+        Φp = _unpack_path(zv, xs, xe, d, N)
+        for k in 2:(N - 1)
+            Φp[:, k] .= collect(Float64, domain_proj(Φp[:, k]))
+        end
+        return _pack_interior(Φp)
     end
 
     z = _pack_interior(Φ)
@@ -522,9 +585,12 @@ function minimum_action_path(
         z_new = z
         val_new = val
         for _ in 1:25
-            cand = z .+ step .* dir
+            cand = _project_z(z .+ step .* dir)
             v_cand = obj(cand)
-            if isfinite(v_cand) && v_cand <= val + 1.0e-4 * step * gtd
+            if isfinite(v_cand) && (
+                    domain_proj === nothing ? (v_cand <= val + 1.0e-4 * step * gtd) :
+                        (v_cand < val - 1.0e-13)
+                )
                 z_new = cand
                 val_new = v_cand
                 accepted = true
@@ -565,7 +631,12 @@ function minimum_action_path(
 
         if iter % reparam_every == 0
             Φ_cur = _unpack_path(z, xs, xe, d, N)
-            Φ_rep = _reparameterize_equal_arclength(Φ_cur)
+            Φ_rep = _reparameterize_equal_arclength(Φ_cur, Dinv_const)
+            if domain_proj !== nothing
+                for k in 2:(N - 1)
+                    Φ_rep[:, k] .= collect(Float64, domain_proj(Φ_rep[:, k]))
+                end
+            end
             z_rep = _pack_interior(Φ_rep)
             val_rep = obj(z_rep)
             if isfinite(val_rep)
@@ -587,16 +658,23 @@ function minimum_action_path(
         end
     end
 
-    # Final equal-arclength cleanup + short L-BFGS polish so nodes are well distributed.
+    # Final action breakdown along the converged path.
     Φ_final = _unpack_path(z, xs, xe, d, N)
     cum = zeros(Float64, N)
     for k in 1:(N - 1)
         p0 = view(Φ_final, :, k)
         p1 = view(Φ_final, :, k + 1)
-        Δ = p1 .- p0
+        Δ = collect(Float64, p1 .- p0)
         mid = 0.5 .* (p0 .+ p1)
-        fm = rhs(prob, mid, p, t)
-        seg_action = max(0.0, norm(Δ) * norm(fm) - sum(Δ .* fm))
+        fm = collect(Float64, rhs(prob, mid, p, t))
+        seg_action = if Dinv_const === nothing && diffusion_fn === nothing
+            max(0.0, norm(Δ) * norm(fm) - dot(Δ, fm))
+        else
+            Dinv = Dinv_const !== nothing ? Dinv_const : inv(Matrix{Float64}(diffusion_fn(mid)))
+            nd = sqrt(max(0.0, dot(Δ, Dinv * Δ)))
+            nf = sqrt(max(0.0, dot(fm, Dinv * fm)))
+            max(0.0, nd * nf - dot(Δ, Dinv * fm))
+        end
         cum[k + 1] = cum[k] + seg_action
     end
     V = cum[end]
@@ -627,6 +705,157 @@ function minimum_action_path(
         cumulative_action = cum, saddle = saddle_est, converged = converged,
         iterations = iters,
     )
+end
+
+function minimum_action_path(
+        f::Function, x_start::AbstractVector{<:Real},
+        x_end::AbstractVector{<:Real}; kwargs...
+    )
+    prob = _ode_from_closure((u, _p, _t) -> f(u), collect(Float64, x_start), (0.0, 1.0))
+    return minimum_action_path(prob, x_start, x_end; kwargs...)
+end
+
+"""
+    multistart_minimum_action_path(prob::ODEProblem, x_start, x_end;
+                                   bows = (-0.15, -0.06, 0.0, 0.06, 0.15), kwargs...)
+        -> (path, quasipotential, action, cumulative_action, saddle, converged, iterations,
+            all_quasipotentials)
+    multistart_minimum_action_path(f::Function, x_start, x_end; kwargs...)
+
+Run [`minimum_action_path`](@ref) from multiple curved perpendicular initialisations
+(`bows`) to guard against local action minimisers and return the lowest admissible escape
+path together with `all_quasipotentials` across all starts. Every returned value is a valid
+upper bound ``V_{\\text{gMAM}} \\ge V_{\\text{true}}``.
+"""
+function multistart_minimum_action_path(
+        prob::ODEProblem, x_start::AbstractVector{<:Real},
+        x_end::AbstractVector{<:Real};
+        bows = (-0.15, -0.06, 0.0, 0.06, 0.15),
+        n_points::Integer = 50,
+        domain_proj = nothing,
+        kwargs...
+    )
+    xs = collect(Float64, x_start)
+    xe = collect(Float64, x_end)
+    d = length(xs)
+    N = Int(n_points)
+    isempty(bows) && throw(ArgumentError("bows must be non-empty"))
+
+    Δ = xe .- xs
+    perp = zeros(Float64, d)
+    if d >= 2
+        perp[1] = -Δ[2]
+        perp[2] = Δ[1]
+        pn = norm(perp)
+        if pn > 1.0e-12
+            perp ./= pn
+        end
+    end
+
+    all_V = Float64[]
+    bow_list = collect(Float64, bows)
+    function _run_bow(bow::Float64)
+        init_P = Matrix{Float64}(undef, d, N)
+        for k in 1:N
+            s = (k - 1) / (N - 1)
+            pt = (1.0 - s) .* xs .+ s .* xe .+ (bow * sin(pi * s)) .* perp
+            init_P[:, k] .= (domain_proj === nothing || k == 1 || k == N) ? pt : collect(Float64, domain_proj(pt))
+        end
+        return minimum_action_path(
+            prob, xs, xe; n_points = N, init_path = init_P, domain_proj = domain_proj, kwargs...
+        )
+    end
+    best = _run_bow(bow_list[1])
+    push!(all_V, best.quasipotential)
+    for idx in 2:length(bow_list)
+        res = _run_bow(bow_list[idx])
+        push!(all_V, res.quasipotential)
+        if res.quasipotential < best.quasipotential
+            best = res
+        end
+    end
+    return merge(best, (all_quasipotentials = all_V,))
+end
+
+function multistart_minimum_action_path(
+        f::Function, x_start::AbstractVector{<:Real},
+        x_end::AbstractVector{<:Real}; kwargs...
+    )
+    prob = _ode_from_closure((u, _p, _t) -> f(u), collect(Float64, x_start), (0.0, 1.0))
+    return multistart_minimum_action_path(prob, x_start, x_end; kwargs...)
+end
+
+"""
+    action_sensitivity(f_of_u, path, u0; diffusion = nothing, diffusion_deriv = nothing,
+                       du = 1e-6) -> (dV_du, drift_term, diffusion_term)
+
+Evaluate the exact Freidlin–Wentzell **action-sensitivity envelope integral** along a
+converged minimum-action escape path `path` (`d × n_points` matrix from
+[`minimum_action_path`](@ref)):
+
+```math
+\\frac{dV}{du} = -\\int \\left[p^\\top f_u(\\phi, u) + \\frac{1}{2} p^\\top D_u(\\phi, u)\\,p\\right] dt,
+```
+
+reparameterised in geometric arclength via ``dt = \\|\\phi'\\|_{D^{-1}} / \\|f\\|_{D^{-1}}\\,ds``
+and conjugate momentum ``p = D^{-1}(\\lambda\\,\\phi' - f)`` with ``\\lambda = \\|f\\|_{D^{-1}}/\\|\\phi'\\|_{D^{-1}}``.
+`f_of_u(x, u)` returns the drift vector at state `x` and scalar intervention parameter `u`;
+optional `diffusion` is a constant matrix `D` or callable `D(x, u)` and `diffusion_deriv(x, u)`
+supplies ``\\partial_u D`` (computed by central finite difference if `diffusion` is a callable
+and `diffusion_deriv === nothing`).
+"""
+function action_sensitivity(
+        f_of_u::Function, path::AbstractMatrix{<:Real}, u0::Real;
+        diffusion = nothing, diffusion_deriv = nothing, du::Real = 1.0e-6
+    )
+    d, M = size(path)
+    M >= 3 || throw(ArgumentError("path must have at least 3 columns"))
+    du_f = Float64(du)
+    du_f > 0 || throw(ArgumentError("du must be positive"))
+    u_val = Float64(u0)
+
+    drift_sum = 0.0
+    diff_sum = 0.0
+    for k in 1:(M - 1)
+        x0 = collect(Float64, view(path, :, k))
+        x1 = collect(Float64, view(path, :, k + 1))
+        xm = 0.5 .* (x0 .+ x1)
+        dphi = x1 .- x0
+        fm = collect(Float64, f_of_u(xm, u_val))
+        fu = (collect(Float64, f_of_u(xm, u_val + du_f)) .-
+              collect(Float64, f_of_u(xm, u_val - du_f))) ./ (2.0 * du_f)
+
+        Dinv = if diffusion === nothing
+            Matrix{Float64}(I, d, d)
+        elseif diffusion isa AbstractMatrix
+            inv(Matrix{Float64}(diffusion))
+        else
+            inv(Matrix{Float64}(diffusion(xm, u_val)))
+        end
+        Du = if diffusion_deriv !== nothing
+            Matrix{Float64}(diffusion_deriv(xm, u_val))
+        elseif diffusion !== nothing && !(diffusion isa AbstractMatrix)
+            (Matrix{Float64}(diffusion(xm, u_val + du_f)) .-
+             Matrix{Float64}(diffusion(xm, u_val - du_f))) ./ (2.0 * du_f)
+        else
+            nothing
+        end
+
+        nd = sqrt(max(0.0, dot(dphi, Dinv * dphi)))
+        nf = sqrt(max(0.0, dot(fm, Dinv * fm)))
+        if nd <= 1.0e-14 || nf <= 1.0e-14
+            continue
+        end
+        # On the instanton, dphi/dt = (nf / nd) * dphi, dt = nd / nf,
+        # and p = D^{-1}(dphi/dt - f) = D^{-1}((nf/nd)*dphi - f).
+        dt_k = nd / nf
+        p_mom = Dinv * ((nf / nd) .* dphi .- fm)
+        drift_sum -= dot(p_mom, fu) * dt_k
+        if Du !== nothing
+            diff_sum -= 0.5 * dot(p_mom, Du * p_mom) * dt_k
+        end
+    end
+    return (dV_du = drift_sum + diff_sum, drift_term = drift_sum, diffusion_term = diff_sum)
 end
 
 # ─── 2D Quasipotential Solver (Cameron 2012 Ordered Upwind / Multi-stencil) ──

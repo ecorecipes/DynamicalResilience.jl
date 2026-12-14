@@ -16,6 +16,7 @@ using Test
     include("test_simulation.jl")
     include("test_quasipotential.jl")
     include("test_tipping.jl")
+    include("test_certificates.jl")
     include("test_spatial_ews.jl")
     include("test_ews_noisy.jl")
     include("test_decision_interface.jl")

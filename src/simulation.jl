@@ -189,12 +189,80 @@ function return_rate(t, d, window)
 end
 
 """
+    clopper_pearson_ci(k::Integer, n::Integer; alpha::Real = 0.05) -> (p, lower, upper)
+
+Exact Clopper–Pearson confidence interval for a binomial proportion ``k / n`` at two-sided
+significance level `alpha`, computed by inverting the exact binomial tail probabilities
+with zero external statistical package dependencies.
+"""
+function clopper_pearson_ci(k::Integer, n::Integer; alpha::Real = 0.05)
+    n >= 1 || throw(ArgumentError("n must be at least 1, got $n"))
+    0 <= k <= n || throw(ArgumentError("k must satisfy 0 <= k <= n, got k=$k, n=$n"))
+    0.0 < alpha < 1.0 || throw(ArgumentError("alpha must lie in (0, 1), got $alpha"))
+    kf = Int(k)
+    nf = Int(n)
+    af = Float64(alpha)
+    p = kf / nf
+    if kf == 0
+        return (p = p, lower = 0.0, upper = 1.0 - (af / 2.0)^(1.0 / nf))
+    elseif kf == nf
+        return (p = p, lower = (af / 2.0)^(1.0 / nf), upper = 1.0)
+    end
+    # Precompute log-factorials up to n for exact log-binomial tail evaluation
+    lfact = zeros(Float64, nf + 1)
+    for i in 2:nf
+        lfact[i + 1] = lfact[i] + log(Float64(i))
+    end
+    lfn = lfact[nf + 1]
+    lchoose(j) = lfn - lfact[j + 1] - lfact[nf - j + 1]
+    function tail_upper(q::Float64)
+        lq = log(q)
+        l1q = log(1.0 - q)
+        s = 0.0
+        for j in kf:nf
+            s += exp(lchoose(j) + j * lq + (nf - j) * l1q)
+        end
+        return s
+    end
+    function tail_lower(q::Float64)
+        lq = log(q)
+        l1q = log(1.0 - q)
+        s = 0.0
+        for j in 0:kf
+            s += exp(lchoose(j) + j * lq + (nf - j) * l1q)
+        end
+        return s
+    end
+    a, b = 1.0e-12, p
+    for _ in 1:48
+        m = 0.5 * (a + b)
+        if tail_upper(m) < af / 2.0
+            a = m
+        else
+            b = m
+        end
+    end
+    lo = 0.5 * (a + b)
+    a, b = p, 1.0 - 1.0e-12
+    for _ in 1:48
+        m = 0.5 * (a + b)
+        if tail_lower(m) < af / 2.0
+            b = m
+        else
+            a = m
+        end
+    end
+    hi = 0.5 * (a + b)
+    return (p = p, lower = lo, upper = hi)
+end
+
+"""
     basin_stability(prob, alg; sample_perturbation, returned, observe = identity,
                     trajectories = 1000, ensemble = EnsembleThreads(), tspan = prob.tspan,
                     seed = nothing, kwargs...)
-        -> (fraction, se, returned, trajectories, failed)
+        -> (fraction, se, ci95, returned, trajectories, failed)
     basin_stability(rhs::Function, u0, tspan::Tuple{Real,Real}, p, alg; kwargs...)
-        -> (fraction, se, returned, trajectories, failed)
+        -> (fraction, se, ci95, returned, trajectories, failed)
 
 The fraction of random perturbations from which the system returns (Menck et al. 2013).
 The 5-argument form constructs an `ODEProblem` from plain RHS closure `rhs(u, p, t)` (or
@@ -204,8 +272,9 @@ Each trajectory starts from `sample_perturbation(copy(prob.u0), rng)`, with `pro
 the attractor and `rng` the trajectory's own random number generator (`ctx.rng` of an
 `EnsembleProblem`, reproducible when `seed` is given). It is solved over `tspan` with `alg` and
 counts as having returned if `returned(observe(final state))` is true. `fraction` is
-`returned / (trajectories - failed)` and `se` its binomial standard error; trajectories whose
-solve failed are counted in `failed` and excluded, never silently treated as not returning.
+`returned / (trajectories - failed)`, `se` its binomial standard error, and `ci95` the exact
+95% Clopper–Pearson confidence interval `(lower, upper)`; trajectories whose solve failed are
+counted in `failed` and excluded, never silently treated as not returning.
 `kwargs` go to `solve` (for example `save_everystep = false`).
 
 `noise` matters only for problems that store their own random seed (a `seed` field, as an
@@ -251,16 +320,131 @@ function basin_stability(
     k = count(x -> x === true, outcomes)
     m = trajectories - failed
     p = m == 0 ? NaN : k / m
+    ci95 = if m == 0
+        (NaN, NaN)
+    else
+        cp = clopper_pearson_ci(k, m; alpha = 0.05)
+        (cp.lower, cp.upper)
+    end
     return (
-        fraction = p, se = m == 0 ? NaN : sqrt(p * (1 - p) / m), returned = k,
-        trajectories = trajectories,
-        failed = failed,
+        fraction = p, se = m == 0 ? NaN : sqrt(p * (1 - p) / m), ci95 = ci95,
+        returned = k, trajectories = trajectories, failed = failed,
     )
 end
 
 function basin_stability(rhs::Function, u0, tspan::Tuple{Real, Real}, p, alg; kwargs...)
     prob = _ode_from_closure(rhs, u0, tspan, p)
     return basin_stability(prob, alg; kwargs...)
+end
+
+"""
+    directional_shock_threshold(prob::ODEProblem, xstar, shock_fn, alg;
+                                survived, z_min = 0.0, z_max = 1.0,
+                                tspan = prob.tspan, tol = 1e-4, maxiters = 40,
+                                solve_kwargs...)
+        -> (threshold, bracket, converged, iterations, survived_max)
+
+Locate the deterministic directional pulse-shock threshold ``\\delta_{\\Psi,\\text{witness}}``
+(upper-bound collapse witness; Halekotte & Feudel 2020) for a biological shock operator
+``x^+ = \\Psi(x^*, z)`` (`shock_fn(xstar, z)`) by bisection on `z ∈ [z_min, z_max]`.
+
+Each candidate shock `z` integrates `prob` from `u0 = shock_fn(xstar, z)` over `tspan` with
+`alg` and tests `survived(u_end) -> Bool`. If the system survives even at `z_max`, returns
+`threshold = z_max`, `survived_max = true`, `converged = false`.
+"""
+function directional_shock_threshold(
+        prob::ODEProblem, xstar::AbstractVector{<:Real}, shock_fn, alg;
+        survived, z_min::Real = 0.0, z_max::Real = 1.0,
+        tspan = prob.tspan, tol::Real = 1.0e-4, maxiters::Integer = 40,
+        solve_kwargs...
+    )
+    xs = collect(Float64, xstar)
+    lo = Float64(z_min)
+    hi = Float64(z_max)
+    hi > lo || throw(ArgumentError("z_max must exceed z_min, got ($lo, $hi)"))
+    tol > 0 || throw(ArgumentError("tol must be positive"))
+
+    function _check_shock(z::Float64)
+        u0 = collect(Float64, shock_fn(xs, z))
+        p_z = SciMLBase.remake(prob; u0 = u0, tspan = (Float64(tspan[1]), Float64(tspan[2])))
+        sol = SciMLBase.solve(p_z, alg; save_everystep = false, solve_kwargs...)
+        SciMLBase.successful_retcode(sol) || return false
+        u_end = collect(Float64, sol.u[end])
+        any(!isfinite, u_end) && return false
+        return Bool(survived(u_end))
+    end
+
+    if _check_shock(hi)
+        return (threshold = hi, bracket = (hi, hi), converged = false, iterations = 0, survived_max = true)
+    end
+    if !_check_shock(lo)
+        return (threshold = lo, bracket = (lo, lo), converged = false, iterations = 0, survived_max = false)
+    end
+    iters = 0
+    for k in 1:Int(maxiters)
+        iters = k
+        mid = 0.5 * (lo + hi)
+        if _check_shock(mid)
+            lo = mid
+        else
+            hi = mid
+        end
+        if hi - lo <= tol * max(1.0, abs(hi))
+            return (threshold = 0.5 * (lo + hi), bracket = (lo, hi), converged = true, iterations = iters, survived_max = false)
+        end
+    end
+    return (threshold = 0.5 * (lo + hi), bracket = (lo, hi), converged = false, iterations = iters, survived_max = false)
+end
+
+"""
+    trace_separatrix_2d(prob::ODEProblem, saddle, alg; p = prob.p, t = first(prob.tspan),
+                        eps = 1e-4, tmax = 40.0, domain_fn = x -> true, solve_kwargs...)
+        -> (branches, stable_eigvec, stable_eigval)
+
+Reconstruct both branches of the 1D basin boundary (stable manifold) of a 2D hyperbolic
+saddle `saddle` by integrating the time-reversed flow ``\\dot{x} = -f(x)`` from
+`saddle ± eps * v_s`, where `v_s` is the unit eigenvector corresponding to the negative
+eigenvalue of ``J(\\text{saddle})``. Stops each branch cleanly if it leaves `domain_fn(x)`.
+"""
+function trace_separatrix_2d(
+        prob::ODEProblem, saddle::AbstractVector{<:Real}, alg;
+        p = prob.p, t = first(prob.tspan),
+        eps::Real = 1.0e-4, tmax::Real = 40.0,
+        domain_fn = x -> true, solve_kwargs...
+    )
+    xs = collect(Float64, saddle)
+    length(xs) == 2 || throw(ArgumentError("trace_separatrix_2d requires a 2D saddle, got length $(length(xs))"))
+    J = rhs_jacobian(prob, xs, p, t)
+    ev = eigen(J)
+    real_vals = real.(ev.values)
+    idx_s = argmin(real_vals)
+    real_vals[idx_s] < 0.0 || throw(ArgumentError("saddle must have a negative eigenvalue, got $(ev.values)"))
+    vs = real.(ev.vectors[:, idx_s])
+    vs ./= norm(vs)
+
+    t0 = Float64(t)
+    neg_rhs = let prob = prob, p = p, t0 = t0
+        (u, _p, _tau) -> -rhs(prob, u, p, t0)
+    end
+    branches = Matrix{Float64}[]
+    for sgn in (-1.0, 1.0)
+        u0 = xs .+ (sgn * Float64(eps)) .* vs
+        p_rev = ODEProblem(neg_rhs, u0, (0.0, Float64(tmax)))
+        sol = SciMLBase.solve(p_rev, alg; save_everystep = true, solve_kwargs...)
+        pts = Vector{Vector{Float64}}()
+        push!(pts, copy(xs))
+        for u in sol.u
+            uv = collect(Float64, u)
+            (all(isfinite, uv) && domain_fn(uv)) || break
+            push!(pts, uv)
+        end
+        mat = Matrix{Float64}(undef, 2, length(pts))
+        for (j, pt) in enumerate(pts)
+            mat[:, j] .= pt
+        end
+        push!(branches, mat)
+    end
+    return (branches = branches, stable_eigvec = vs, stable_eigval = real_vals[idx_s])
 end
 
 """

@@ -17,18 +17,24 @@ module DynamicalResilience
 
 using EcologicalInterfaces: EcologicalInterfaces, NoIntervention, no_intervention
 using ForwardDiff: ForwardDiff
-using LinearAlgebra: I, Symmetric, eigvals, norm, pinv, svd
+using LinearAlgebra: I, Symmetric, UniformScaling, cholesky, det, dot, eigen, eigvals, inv, kron, norm, pinv, svd
 using ResilienceCore: ResilienceCore, ContinuousJacobian, DiscreteJacobian, linearise, resilience, reactivity,
     isstable
-using Random: Random, AbstractRNG
+using Random: Random, AbstractRNG, MersenneTwister
 using SciMLBase: SciMLBase, ODEProblem, isinplace, remake
 using Statistics: mean, median, quantile
 
 export steady_state, reproduction_number, period_map_jacobian, periodic_orbit, resilience_along,
     leading_eigenvalue, map_jacobian, fixed_point, metrics_over
-export recovery, basin_stability, early_warning, ramped_series
-export potential_1d, kramers_escape_time, minimum_action_path, quasipotential_2d
+export recovery, basin_stability, clopper_pearson_ci, directional_shock_threshold,
+    trace_separatrix_2d, early_warning, ramped_series
+export potential_1d, kramers_escape_time, minimum_action_path,
+    multistart_minimum_action_path, action_sensitivity, quasipotential_2d
 export rate_tipping_scan, critical_tipping_rate, noise_tipping_probability
+export solve_lyapunov, regional_storage_certificate, moving_tube_certificate,
+    verify_order_interval, verify_barrier_certificate, pool_port_contract
+export schur_pool_fold, boundary_permanence_check, fold_inversion_diagnostic,
+    certified_design_select
 export fold_curve_2d, cusp_point, hopf_curve_2d
 export kendall_tau, spatial_ews, multivariate_ews
 export IrregularEWSResult, irregular_ews, DebiasedEWSResult, debiased_ews,
@@ -48,6 +54,8 @@ include("draws.jl")
 include("simulation.jl")
 include("quasipotential.jl")
 include("tipping.jl")
+include("certificates.jl")
+include("composition.jl")
 include("spatial_ews.jl")
 include("ews_noisy.jl")
 include("decision_interface.jl")

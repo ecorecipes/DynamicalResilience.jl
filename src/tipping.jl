@@ -3,7 +3,7 @@
 
 function _eval_rate_run(
         prob_fn, rate::Real, u0, tspan, alg, tipped_pred,
-        tipped_on_failure::Bool, solve_kwargs
+        tipped_on_failure::Bool, trajectory_pred::Bool, solve_kwargs
     )
     prob = prob_fn(float(rate))
     if u0 !== nothing || tspan !== nothing
@@ -16,18 +16,23 @@ function _eval_rate_run(
         end
         prob = remake(prob; kw...)
     end
-    sol = SciMLBase.solve(prob, alg; save_everystep = false, solve_kwargs...)
+    sol = if trajectory_pred
+        SciMLBase.solve(prob, alg; save_everystep = true, solve_kwargs...)
+    else
+        SciMLBase.solve(prob, alg; save_everystep = false, solve_kwargs...)
+    end
     ok_rc = SciMLBase.successful_retcode(sol)
     u_end = collect(Float64, sol.u[end])
     if !ok_rc || any(!isfinite, u_end)
         return (tipped = tipped_on_failure, final_state = u_end, retcode = sol.retcode)
     end
-    return (tipped = Bool(tipped_pred(u_end)), final_state = u_end, retcode = sol.retcode)
+    did_tip = trajectory_pred ? Bool(tipped_pred(sol)) : Bool(tipped_pred(u_end))
+    return (tipped = did_tip, final_state = u_end, retcode = sol.retcode)
 end
 
 """
     rate_tipping_scan(prob_fn, rates; u0 = nothing, tspan = nothing, alg, tipped_pred,
-                      tipped_on_failure = true, solve_kwargs...)
+                      tipped_on_failure = true, trajectory_pred = false, solve_kwargs...)
         -> (rates, tipped, final_states, retcodes, critical_rate_bracket)
 
 Scan a non-autonomous parameter ramp across `rates` to detect **rate-induced tipping
@@ -36,8 +41,10 @@ environmental change even when every frozen-parameter equilibrium remains linear
 
 `prob_fn(r)` returns a SciML problem (typically an `ODEProblem`) whose parameter ramp uses
 rate `r`; optional `u0` and `tspan` override the problem via `remake`. Each problem is solved
-with `alg` and classified by `tipped_pred(u_end) -> Bool` on the final state (with
-`tipped_on_failure = true` treating finite-time escape / solver divergence as tipped).
+with `alg` and classified by `tipped_pred(u_end) -> Bool` on the final state (or, when
+`trajectory_pred = true`, by `tipped_pred(sol) -> Bool` over the full saved trajectory to
+detect transient quasi-extinction or threshold crossings). `tipped_on_failure = true` treats
+finite-time escape / solver divergence as tipped.
 
 Returns:
 - `rates`: vector of scanned rates;
@@ -51,7 +58,7 @@ Returns:
 function rate_tipping_scan(
         prob_fn, rates::AbstractVector{<:Real}; u0 = nothing,
         tspan = nothing, alg, tipped_pred,
-        tipped_on_failure::Bool = true, solve_kwargs...
+        tipped_on_failure::Bool = true, trajectory_pred::Bool = false, solve_kwargs...
     )
     isempty(rates) && throw(ArgumentError("rates must be non-empty"))
     rs = collect(Float64, rates)
@@ -62,7 +69,7 @@ function rate_tipping_scan(
     for k in 1:n
         res = _eval_rate_run(
             prob_fn, rs[k], u0, tspan, alg, tipped_pred, tipped_on_failure,
-            solve_kwargs
+            trajectory_pred, solve_kwargs
         )
         tipped[k] = res.tipped
         final_states[k] = res.final_state
@@ -84,18 +91,20 @@ end
 """
     critical_tipping_rate(prob_fn, r_low, r_high; u0 = nothing, tspan = nothing, alg,
                           tipped_pred, tol = 1e-4, maxiters = 50,
-                          tipped_on_failure = true, solve_kwargs...)
+                          tipped_on_failure = true, trajectory_pred = false, solve_kwargs...)
         -> (rate, bracket, converged, iterations)
 
 Locate the critical R-tipping rate ``r_c \\in [r_{\\text{low}}, r_{\\text{high}}]`` by
 bisection, where `r_low` does not tip (`!tipped_pred`) and `r_high` tips (`tipped_pred`).
-Stop when `hi - lo <= tol * max(1, abs(hi))` or after `maxiters` bisection steps.
+Set `trajectory_pred = true` to pass the full trajectory `sol` to `tipped_pred(sol)` for
+detecting transient quasi-extinction or threshold violations. Stop when
+`hi - lo <= tol * max(1, abs(hi))` or after `maxiters` bisection steps.
 """
 function critical_tipping_rate(
         prob_fn, r_low::Real, r_high::Real; u0 = nothing,
         tspan = nothing, alg, tipped_pred, tol::Real = 1.0e-4,
         maxiters::Integer = 50, tipped_on_failure::Bool = true,
-        solve_kwargs...
+        trajectory_pred::Bool = false, solve_kwargs...
     )
     lo, hi = Float64(r_low), Float64(r_high)
     hi > lo || throw(ArgumentError("r_high must exceed r_low, got ($lo, $hi)"))
@@ -103,11 +112,11 @@ function critical_tipping_rate(
 
     t_lo = _eval_rate_run(
         prob_fn, lo, u0, tspan, alg, tipped_pred, tipped_on_failure,
-        solve_kwargs
+        trajectory_pred, solve_kwargs
     ).tipped
     t_hi = _eval_rate_run(
         prob_fn, hi, u0, tspan, alg, tipped_pred, tipped_on_failure,
-        solve_kwargs
+        trajectory_pred, solve_kwargs
     ).tipped
     if t_lo || !t_hi
         return (rate = NaN, bracket = (lo, hi), converged = false, iterations = 0)
@@ -119,7 +128,7 @@ function critical_tipping_rate(
         mid = 0.5 * (lo + hi)
         t_mid = _eval_rate_run(
             prob_fn, mid, u0, tspan, alg, tipped_pred, tipped_on_failure,
-            solve_kwargs
+            trajectory_pred, solve_kwargs
         ).tipped
         if t_mid
             hi = mid
