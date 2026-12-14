@@ -57,6 +57,11 @@ No ODE solver is a dependency: functions that integrate take the algorithm (`alg
 `Tsit5()` from OrdinaryDiffEqTsit5. Case-study packages supply only model glue, such as named
 equilibria and which terms are new infections.
 
+## Vignettes
+
+- [`00_core_resilience_workflow`](vignettes/00_core_resilience_workflow/00_core_resilience_workflow.md) — core resilience workflow around a grazed vegetation threshold (`steady_state`, `resilience_along`, `recovery`, `basin_stability`, `ramped_series`, and univariate `early_warning`).
+- [`01_tipping_quasipotentials_ews`](vignettes/01_tipping_quasipotentials_ews/01_tipping_quasipotentials_ews.md) — 2D fold/cusp/Hopf continuation, 1D/2D Freidlin–Wentzell quasipotentials, R-/N-tipping, and spatial/multivariate early-warning signals.
+
 ## Status
 
 Not registered; ResilienceCore and EcologicalInterfaces are fetched by URL through

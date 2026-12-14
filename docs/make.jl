@@ -3,7 +3,10 @@ using DynamicalResilience
 
 tutorials_dir = joinpath(@__DIR__, "src", "tutorials")
 tutorials = isdir(tutorials_dir) ? sort(filter(f -> endswith(f, ".md"), readdir(tutorials_dir))) : String[]
-titles = Dict("01_tipping_quasipotentials_ews.md" => "Tipping points, quasipotentials, and early-warning signals")
+titles = Dict(
+    "00_core_resilience_workflow.md" => "Core resilience workflow",
+    "01_tipping_quasipotentials_ews.md" => "Tipping points, quasipotentials, and early-warning signals",
+)
 
 # Source and edit links need a git remote; outside a git checkout, build without them.
 ingit = success(pipeline(`git -C $(@__DIR__) rev-parse`; stdout = devnull, stderr = devnull))
