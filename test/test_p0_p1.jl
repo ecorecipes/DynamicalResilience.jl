@@ -215,6 +215,7 @@ end
         @test obs.eigenvector_loading_share[1] < 0.05
         @test 1 in obs.blind_indices
         @test obs.variance_share[2] > 0.90
+        @test norm(J_blind * obs.lyapunov_cov + obs.lyapunov_cov * J_blind' + I) < 1.0e-10
 
         # Lag-ratio IV unbiased under heavy white observation noise
         rng = Xoshiro(123)

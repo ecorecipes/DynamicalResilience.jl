@@ -47,7 +47,8 @@ function ews_observability(J::AbstractMatrix{<:Real}; Q = I)
     v_share ./= sum(v_share)
 
     if real(λ_dom) < -1.0e-12
-        Σ = solve_lyapunov(Jf, Qm)
+        # solve_lyapunov(A, Q) solves A' P + P A = -Q; pass J' for stationary covariance J Σ + Σ J' = -Q
+        Σ = solve_lyapunov(Matrix(Jf'), Qm)
         Σ = 0.5 .* (Σ .+ Σ')
         dΣ = Float64[max(0.0, Σ[i, i]) for i in 1:n]
         tot = sum(dΣ)
