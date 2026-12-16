@@ -19,6 +19,7 @@ using Test
     include("test_certificates.jl")
     include("test_spatial_ews.jl")
     include("test_ews_noisy.jl")
+    include("test_p0_p1.jl")
     include("test_decision_interface.jl")
     # Stub test BEFORE loading DecisionAnalysis weak dependency
     @testset "DecisionAnalysis extension stub before loading" begin

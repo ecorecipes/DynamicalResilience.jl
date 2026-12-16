@@ -6,8 +6,10 @@ function _get_param(p, idx)
         return Float64(getproperty(p, idx::Symbol))
     elseif p isa AbstractVector
         return Float64(p[idx::Integer])
+    elseif idx isa Symbol && hasproperty(p, idx)
+        return Float64(getproperty(p, idx))
     end
-    return throw(ArgumentError("parameters must be a NamedTuple or AbstractVector, got $(typeof(p))"))
+    return throw(ArgumentError("parameters must be a NamedTuple, AbstractVector, or struct with property $idx (or supply `get_param`), got $(typeof(p))"))
 end
 
 function _set_param(p::NamedTuple, idx::Symbol, val)
@@ -25,8 +27,11 @@ function _set_param(p::AbstractVector, idx::Integer, val)
 end
 
 function _set_param(p, idx, val)
-    return throw(ArgumentError("cannot update parameter index $idx of type $(typeof(idx)) on $(typeof(p))"))
+    return throw(ArgumentError("cannot update parameter index $idx of type $(typeof(idx)) on $(typeof(p)); pass custom `set_param = (p, idx, val) -> ...`"))
 end
+
+@inline _param_get(getter, p, idx) = getter === nothing ? _get_param(p, idx) : Float64(getter(p, idx))
+@inline _param_set(setter, p, idx, val) = setter === nothing ? _set_param(p, idx, val) : setter(p, idx, val)
 
 # ForwardDiff-safe determinant for arbitrary square matrices.
 function _det_ad(M::AbstractMatrix{T}) where {T}
@@ -140,45 +145,63 @@ function _newton_system(G, z0::Vector{Float64}; tol::Float64 = 1.0e-12, maxiters
     )
 end
 
-# Fold normal-form quadratic coefficient a = (1/2) wᵀ D²f(u)[v, v] (in 1D: f_uu / 2).
-function _fold_quadratic_coeff(prob::ODEProblem, u::Vector{Float64}, p, t)
+# Deterministically oriented null vectors (v, w) of singular Jacobian J with ‖v‖₂ = 1 and wᵀ v = 1.
+# When `v_ref` is supplied (continuation along a fold curve), aligns sign(v) continuously with v_ref.
+function _oriented_fold_null_vectors(J::AbstractMatrix{Float64}; v_ref::Union{Nothing, Vector{Float64}} = nothing)
+    F = svd(J)
+    v = Vector{Float64}(F.V[:, end])
+    w = Vector{Float64}(F.U[:, end])
+    nv = norm(v)
+    nv > 0.0 && (v ./= nv)
+    if v_ref !== nothing && length(v_ref) == length(v) && abs(dot(v, v_ref)) > 1.0e-12
+        dot(v, v_ref) < 0.0 && (v .= -v)
+    else
+        kmax = argmax(abs.(v))
+        v[kmax] < 0.0 && (v .= -v)
+    end
+    wv = sum(w .* v)
+    if abs(wv) > 1.0e-12
+        w ./= wv
+    else
+        kmax_w = argmax(abs.(w))
+        w[kmax_w] < 0.0 && (w .= -w)
+    end
+    return v, w
+end
+
+# Fold normal-form quadratic coefficient a = (1/2) wᵀ D²f(u)[v, v] (in 1D: f_uu / 2),
+# returning (a, v, w) with deterministic / continuation-aligned orientation.
+function _fold_quadratic_core(
+        prob::ODEProblem, u::Vector{Float64}, p, t;
+        v_ref::Union{Nothing, Vector{Float64}} = nothing
+    )
     n = length(u)
     if n == 1
         fuu = ForwardDiff.derivative(
             s -> ForwardDiff.derivative(
-                x -> _rhs_generic(
-                    prob,
-                    [x], p,
-                    t
-                )[1], s
+                x -> _rhs_generic(prob, [x], p, t)[1], s
             ),
             u[1]
         )
-        return 0.5 * Float64(fuu)
+        return 0.5 * Float64(fuu), [1.0], [1.0]
     end
     J = rhs_jacobian(prob, u, p, t)
-    F = svd(J)
-    v = Vector{Float64}(F.V[:, end])
-    w = Vector{Float64}(F.U[:, end])
-    wv = sum(w .* v)
-    if abs(wv) > 1.0e-12
-        w ./= wv
-    end
+    v, w = _oriented_fold_null_vectors(J; v_ref = v_ref)
     d2 = ForwardDiff.derivative(
         s -> ForwardDiff.derivative(
-            τ -> sum(
-                w .*
-                    _rhs_generic(
-                    prob,
-                    u .+
-                        τ .* v, p,
-                    t
-                )
-            ), s
+            τ -> sum(w .* _rhs_generic(prob, u .+ τ .* v, p, t)), s
         ),
         0.0
     )
-    return 0.5 * Float64(d2)
+    return 0.5 * Float64(d2), v, w
+end
+
+function _fold_quadratic_coeff(
+        prob::ODEProblem, u::Vector{Float64}, p, t;
+        v_ref::Union{Nothing, Vector{Float64}} = nothing
+    )
+    a, _, _ = _fold_quadratic_core(prob, u, p, t; v_ref = v_ref)
+    return a
 end
 
 """
@@ -201,29 +224,25 @@ from `rhs(u, p, t)` (or in-place `rhs!(du, u, p, t)`), `u0`, `tspan`, and `p`.
 function cusp_point(
         prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real};
         p = prob.p, t = first(prob.tspan), p1_init = nothing, p2_init = nothing,
-        tol::Real = 1.0e-10, maxiters::Integer = 60
+        tol::Real = 1.0e-10, maxiters::Integer = 60,
+        get_param = nothing, set_param = nothing
     )
     n = length(u0)
-    p1_0 = p1_init === nothing ? _get_param(p, p1_idx) : Float64(p1_init)
-    p2_0 = p2_init === nothing ? _get_param(p, p2_idx) : Float64(p2_init)
+    p1_0 = p1_init === nothing ? _param_get(get_param, p, p1_idx) : Float64(p1_init)
+    p2_0 = p2_init === nothing ? _param_get(get_param, p, p2_idx) : Float64(p2_init)
     z0 = vcat(collect(Float64, u0), p1_0, p2_0)
 
     if n == 1
-        H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, t = t
+        H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, t = t,
+                set_param = set_param
             function (z)
                 u1, p1v, p2v = z[1], z[2], z[3]
-                pcur = _set_param(_set_param(p, p1_idx, p1v), p2_idx, p2v)
+                pcur = _param_set(set_param, _param_set(set_param, p, p1_idx, p1v), p2_idx, p2v)
                 fval = _rhs_generic(prob, [u1], pcur, t)[1]
                 fu = ForwardDiff.derivative(x -> _rhs_generic(prob, [x], pcur, t)[1], u1)
                 fuu = ForwardDiff.derivative(
                     s -> ForwardDiff.derivative(
-                        x -> _rhs_generic(
-                            prob,
-                            [x],
-                            pcur,
-                            t
-                        )[1],
-                        s
+                        x -> _rhs_generic(prob, [x], pcur, t)[1], s
                     ),
                     u1
                 )
@@ -243,40 +262,28 @@ function cusp_point(
     converged = false
     res = Inf
     iters = 0
+    v_prev = nothing
     for outer in 1:Int(maxiters)
         iters = outer
         u_cur = z[1:n]
-        pcur_val = _set_param(_set_param(p, p1_idx, z[n + 1]), p2_idx, z[n + 2])
+        pcur_val = _param_set(set_param, _param_set(set_param, p, p1_idx, z[n + 1]), p2_idx, z[n + 2])
         J0 = rhs_jacobian(prob, u_cur, pcur_val, t)
-        F = svd(J0)
-        v = Vector{Float64}(F.V[:, end])
-        w = Vector{Float64}(F.U[:, end])
-        wv = sum(w .* v)
-        abs(wv) > 1.0e-12 && (w ./= wv)
+        v, w = _oriented_fold_null_vectors(J0; v_ref = v_prev)
+        v_prev = v
 
         H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, t = t, n = n, v = v,
-                w = w
+                w = w, set_param = set_param
 
             function (zvec)
                 uv = zvec[1:n]
                 p1v, p2v = zvec[n + 1], zvec[n + 2]
-                pc = _set_param(_set_param(p, p1_idx, p1v), p2_idx, p2v)
+                pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1v), p2_idx, p2v)
                 fv = _rhs_generic(prob, uv, pc, t)
                 Jv = _jac_ad(prob, uv, pc, t)
                 dJ = _det_ad(Jv)
                 d2 = ForwardDiff.derivative(
                     s -> ForwardDiff.derivative(
-                        τ -> sum(
-                            w .*
-                                _rhs_generic(
-                                prob,
-                                uv .+
-                                    τ .*
-                                    v,
-                                pc,
-                                t
-                            )
-                        ),
+                        τ -> sum(w .* _rhs_generic(prob, uv .+ τ .* v, pc, t)),
                         s
                     ), 0.0
                 )
@@ -332,7 +339,7 @@ function fold_curve_2d(
         prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
         p2_range::AbstractVector{<:Real}; p = prob.p,
         t = first(prob.tspan), p1_init = nothing, tol::Real = 1.0e-10,
-        maxiters::Integer = 50
+        maxiters::Integer = 50, get_param = nothing, set_param = nothing
     )
     isempty(p2_range) && throw(ArgumentError("p2_range must be non-empty"))
     n = length(u0)
@@ -344,12 +351,13 @@ function fold_curve_2d(
     conv = falses(m)
     quad = fill(NaN, m)
 
-    p1_guess = p1_init === nothing ? _get_param(p, p1_idx) : Float64(p1_init)
+    p1_guess = p1_init === nothing ? _param_get(get_param, p, p1_idx) : Float64(p1_init)
     z_prev = vcat(collect(Float64, u0), p1_guess)
     z_prev2 = copy(z_prev)
     p2_prev = NaN
     p2_prev2 = NaN
     n_conv_run = 0
+    v_prev = nothing
 
     for k in 1:m
         p2v = p2s[k]
@@ -361,12 +369,12 @@ function fold_curve_2d(
         end
 
         G = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, p2v = p2v, t = t,
-                n = n
+                n = n, set_param = set_param
 
             function (z)
                 uv = z[1:n]
                 p1v = z[n + 1]
-                pc = _set_param(_set_param(p, p1_idx, p1v), p2_idx, p2v)
+                pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1v), p2_idx, p2v)
                 fv = _rhs_generic(prob, uv, pc, t)
                 Jv = _jac_ad(prob, uv, pc, t)
                 return vcat(fv, _det_ad(Jv))
@@ -383,8 +391,10 @@ function fold_curve_2d(
         if sol.converged
             conv[k] = true
             p1s[k] = sol.z[n + 1]
-            pc = _set_param(_set_param(p, p1_idx, p1s[k]), p2_idx, p2v)
-            quad[k] = _fold_quadratic_coeff(prob, us[k], pc, t)
+            pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1s[k]), p2_idx, p2v)
+            q_val, v_cur, _ = _fold_quadratic_core(prob, us[k], pc, t; v_ref = v_prev)
+            quad[k] = q_val
+            v_prev = v_cur
             z_prev2, p2_prev2 = z_prev, p2_prev
             z_prev, p2_prev = sol.z, p2v
             n_conv_run += 1
@@ -409,7 +419,8 @@ function fold_curve_2d(
             p2_g = 0.5 * (p2s[k1] + p2s[k2])
             cp = cusp_point(
                 prob, p1_idx, p2_idx, u_g; p = p, t = t,
-                p1_init = p1_g, p2_init = p2_g, tol = tol
+                p1_init = p1_g, p2_init = p2_g, tol = tol,
+                get_param = get_param, set_param = set_param
             )
             cp.converged && push!(cusps, cp)
         end
@@ -450,10 +461,10 @@ function hopf_curve_2d(
         prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
         p2_range::AbstractVector{<:Real}; p = prob.p,
         t = first(prob.tspan), p1_init = nothing, tol::Real = 1.0e-10,
-        maxiters::Integer = 50
+        maxiters::Integer = 50, get_param = nothing, set_param = nothing
     )
     length(u0) == 2 ||
-        throw(ArgumentError("hopf_curve_2d requires a 2D ODE system, got $(length(u0))D"))
+        throw(ArgumentError("hopf_curve_2d requires a 2D ODE system, got $(length(u0))D; use hopf_curve_nd for n >= 3"))
     isempty(p2_range) && throw(ArgumentError("p2_range must be non-empty"))
     p2s = collect(Float64, p2_range)
     m = length(p2s)
@@ -465,7 +476,7 @@ function hopf_curve_2d(
     freq = fill(NaN, m)
     detJ = fill(NaN, m)
 
-    p1_guess = p1_init === nothing ? _get_param(p, p1_idx) : Float64(p1_init)
+    p1_guess = p1_init === nothing ? _param_get(get_param, p, p1_idx) : Float64(p1_init)
     z_prev = Float64[u0[1], u0[2], p1_guess]
     z_prev2 = copy(z_prev)
     p2_prev = NaN
@@ -481,11 +492,12 @@ function hopf_curve_2d(
             copy(z_prev)
         end
 
-        H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, p2v = p2v, t = t
+        H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, p2v = p2v, t = t,
+                set_param = set_param
             function (z)
                 uv = z[1:2]
                 p1v = z[3]
-                pc = _set_param(_set_param(p, p1_idx, p1v), p2_idx, p2v)
+                pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1v), p2_idx, p2v)
                 fv = _rhs_generic(prob, uv, pc, t)
                 Jv = _jac_ad(prob, uv, pc, t)
                 return [fv[1], fv[2], Jv[1, 1] + Jv[2, 2]]
@@ -501,7 +513,7 @@ function hopf_curve_2d(
         if sol.converged
             conv[k] = true
             p1s[k] = sol.z[3]
-            pc = _set_param(_set_param(p, p1_idx, p1s[k]), p2_idx, p2v)
+            pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1s[k]), p2_idx, p2v)
             Jval = rhs_jacobian(prob, us[k], pc, t)
             dj = Jval[1, 1] * Jval[2, 2] - Jval[1, 2] * Jval[2, 1]
             detJ[k] = dj
@@ -522,5 +534,287 @@ function hopf_curve_2d(
     return (
         p1 = p1s, p2 = p2s, u = us, converged = conv, is_hopf = is_hopf,
         frequency = freq, det_J = detJ,
+    )
+end
+
+# ─── General n-D Hopf continuation (Routh–Hurwitz 3D & bialternate product n >= 4) ───
+
+# Bialternate product 2 J ⊙ I_n of size m × m with m = n(n-1)/2 (Kuznetsov 2004 §10.2.3).
+# Eigenvalues of B are λ_i + λ_j (i > j), so det(B) = 0 iff a pair of eigenvalues sums to 0.
+function _bialternate_2J_I(J::AbstractMatrix{T}) where {T}
+    n = size(J, 1)
+    pairs = Tuple{Int, Int}[]
+    for p in 2:n, q in 1:(p - 1)
+        push!(pairs, (p, q))
+    end
+    m = length(pairs)
+    B = Matrix{T}(undef, m, m)
+    fill!(B, zero(T))
+    for (row, (p, q)) in enumerate(pairs), (col, (r, s)) in enumerate(pairs)
+        if r == q
+            B[row, col] = -J[p, s]
+        elseif r != p && s == q
+            B[row, col] = J[p, r]
+        elseif r == p && s == q
+            B[row, col] = J[p, p] + J[q, q]
+        elseif r == p && s != q
+            B[row, col] = J[q, s]
+        elseif s == p
+            B[row, col] = -J[q, r]
+        end
+    end
+    return B
+end
+
+function _hopf_test_fn(J::AbstractMatrix{T}) where {T}
+    n = size(J, 1)
+    if n == 2
+        return J[1, 1] + J[2, 2]
+    elseif n == 3
+        # Exact Orlando / Routh–Hurwitz determinant H₂ = c₁ c₂ - c₃ for λ³ + c₁ λ² + c₂ λ + c₃
+        trJ = J[1, 1] + J[2, 2] + J[3, 3]
+        c1 = -trJ
+        # c2 = sum of principal 2×2 minors
+        c2 = (J[1, 1] * J[2, 2] - J[1, 2] * J[2, 1]) +
+            (J[1, 1] * J[3, 3] - J[1, 3] * J[3, 1]) +
+            (J[2, 2] * J[3, 3] - J[2, 3] * J[3, 2])
+        c3 = -_det_ad(J)
+        return c1 * c2 - c3
+    else
+        return _det_ad(_bialternate_2J_I(J))
+    end
+end
+
+"""
+    hopf_curve_nd(prob::ODEProblem, p1_idx, p2_idx, u0, p2_range; p = prob.p,
+                  t = first(prob.tspan), p1_init = nothing, tol = 1e-10, maxiters = 50,
+                  get_param = nothing, set_param = nothing)
+        -> (p1, p2, u, converged, is_hopf, frequency, hopf_test_val)
+
+Trace a codimension-2 **Hopf bifurcation** curve in `(p1, p2)` parameter space for an
+arbitrary `n`-dimensional ODE system (`n >= 2`):
+
+- `n = 2`: solves ``\\operatorname{tr}(J) = 0``;
+- `n = 3`: solves the exact Routh–Hurwitz / Orlando condition ``H_2(J) = c_1 c_2 - c_3 = 0``;
+- `n >= 4`: solves ``\\det(2 J \\odot I_n) = 0`` using the bialternate matrix product
+  (Kuznetsov 2004).
+
+A converged point is classified as a genuine Hopf bifurcation (`is_hopf == true`) when `J`
+possesses a conjugate pair with `|Re(λ)| <= 1e-4` and `Im(λ) > 1e-6`, reporting its angular
+frequency `frequency = Im(λ)` (`0.0` for neutral saddles). Supports custom `get_param` /
+`set_param` hooks for immutable parameter structs.
+"""
+function hopf_curve_nd(
+        prob::ODEProblem, p1_idx, p2_idx, u0::AbstractVector{<:Real},
+        p2_range::AbstractVector{<:Real}; p = prob.p,
+        t = first(prob.tspan), p1_init = nothing, tol::Real = 1.0e-10,
+        maxiters::Integer = 50, get_param = nothing, set_param = nothing
+    )
+    n = length(u0)
+    n >= 2 || throw(ArgumentError("hopf_curve_nd requires n >= 2, got $n"))
+    isempty(p2_range) && throw(ArgumentError("p2_range must be non-empty"))
+    p2s = collect(Float64, p2_range)
+    m = length(p2s)
+
+    p1s = fill(NaN, m)
+    us = Vector{Vector{Float64}}(undef, m)
+    conv = falses(m)
+    is_hopf = falses(m)
+    freq = fill(NaN, m)
+    hval = fill(NaN, m)
+
+    p1_guess = p1_init === nothing ? _param_get(get_param, p, p1_idx) : Float64(p1_init)
+    z_prev = vcat(collect(Float64, u0), p1_guess)
+    z_prev2 = copy(z_prev)
+    p2_prev = NaN
+    p2_prev2 = NaN
+    n_conv_run = 0
+
+    for k in 1:m
+        p2v = p2s[k]
+        z_start = if n_conv_run >= 2 && p2_prev != p2_prev2
+            slope = (p2v - p2_prev) / (p2_prev - p2_prev2)
+            z_prev .+ slope .* (z_prev .- z_prev2)
+        else
+            copy(z_prev)
+        end
+
+        H = let prob = prob, p = p, p1_idx = p1_idx, p2_idx = p2_idx, p2v = p2v, t = t,
+                n = n, set_param = set_param
+            function (z)
+                uv = z[1:n]
+                p1v = z[n + 1]
+                pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1v), p2_idx, p2v)
+                fv = _rhs_generic(prob, uv, pc, t)
+                Jv = _jac_ad(prob, uv, pc, t)
+                return vcat(fv, _hopf_test_fn(Jv))
+            end
+        end
+
+        sol = _newton_system(H, z_start; tol = Float64(tol), maxiters = Int(maxiters))
+        if !sol.converged && n_conv_run >= 2
+            sol = _newton_system(H, z_prev; tol = Float64(tol), maxiters = Int(maxiters))
+        end
+
+        us[k] = sol.z[1:n]
+        if sol.converged
+            conv[k] = true
+            p1s[k] = sol.z[n + 1]
+            pc = _param_set(set_param, _param_set(set_param, p, p1_idx, p1s[k]), p2_idx, p2v)
+            Jval = rhs_jacobian(prob, us[k], pc, t)
+            hval[k] = Float64(_hopf_test_fn(Jval))
+            evs = eigvals(Jval)
+            best_ω = 0.0
+            found = false
+            for ev in evs
+                if abs(real(ev)) <= 1.0e-4 && imag(ev) > 1.0e-6
+                    found = true
+                    if imag(ev) > best_ω
+                        best_ω = Float64(imag(ev))
+                    end
+                end
+            end
+            is_hopf[k] = found
+            freq[k] = found ? best_ω : 0.0
+            z_prev2, p2_prev2 = z_prev, p2_prev
+            z_prev, p2_prev = sol.z, p2v
+            n_conv_run += 1
+        else
+            n_conv_run = 0
+        end
+    end
+
+    return (
+        p1 = p1s, p2 = p2s, u = us, converged = conv, is_hopf = is_hopf,
+        frequency = freq, hopf_test_val = hval,
+    )
+end
+
+# ─── Fold normal form & saddle-node ghost transient analyzer ─────────────────
+
+"""
+    fold_normal_form(prob::ODEProblem, u_fold, p_idx; p = prob.p, t = first(prob.tspan),
+                     get_param = nothing, set_param = nothing)
+        -> (a, b, v, w, C_theory, nondegenerate, fold_direction)
+
+Compute the exact 1D center-manifold normal form ``\\dot{y} = b\\,\\Delta\\mu + a\\,y^2`` at
+a saddle-node (fold) bifurcation `(u_fold, p)` with respect to bifurcation parameter `p_idx`:
+
+- `v`, `w`: deterministically oriented right and left null vectors (`‖v‖₂ = 1`, `wᵀ v = 1`);
+- `a`: quadratic coefficient ``\\frac{1}{2} w^\\top D^2 f(u_{\\mathrm{fold}})[v, v]``;
+- `b`: unfolding coefficient ``w^\\top (\\partial f / \\partial \\mu)``;
+- `C_theory`: exact analytical saddle-node ghost passage-time prefactor
+  ``\\pi / \\sqrt{|a\\,b|}`` such that ``\\tau_{\\mathrm{ghost}}(\\Delta\\mu) \\approx
+  C_{\\mathrm{theory}} |\\Delta\\mu|^{-1/2}`` (Strogatz 2015);
+- `fold_direction`: `+1` if increasing `p_idx` destroys the equilibrium (`a * b > 0`), `-1`
+  if decreasing `p_idx` destroys it (`a * b < 0`), `0` if degenerate.
+"""
+function fold_normal_form(
+        prob::ODEProblem, u_fold::AbstractVector{<:Real}, p_idx;
+        p = prob.p, t = first(prob.tspan),
+        get_param = nothing, set_param = nothing
+    )
+    uf = collect(Float64, u_fold)
+    a, v, w = _fold_quadratic_core(prob, uf, p, t)
+    μ0 = _param_get(get_param, p, p_idx)
+    df_dμ = ForwardDiff.derivative(
+        μ -> _rhs_generic(prob, convert(Vector{typeof(μ)}, uf), _param_set(set_param, p, p_idx, μ), t),
+        μ0
+    )
+    b = Float64(dot(w, df_dμ))
+    ab = a * b
+    nondeg = abs(a) > 1.0e-10 && abs(b) > 1.0e-10
+    C_th = nondeg ? Float64(pi) / sqrt(abs(ab)) : NaN
+    fdir = nondeg ? (ab > 0.0 ? 1 : -1) : 0
+    return (
+        a = a, b = b, v = v, w = w, C_theory = C_th,
+        nondegenerate = nondeg, fold_direction = fdir,
+    )
+end
+
+"""
+    saddle_node_ghost(prob::ODEProblem, u_fold, p_idx, deltas; alg, collapse_pred,
+                      p = prob.p, t = first(prob.tspan), tspan = (0.0, 500.0),
+                      direction = nothing, get_param = nothing, set_param = nothing,
+                      solve_kwargs...)
+        -> (deltas, ghost_times, normal_form, exponent, prefactor, r2, theory_ratio)
+
+Quantify **saddle-node ghost bottleneck transients** immediately past a fold bifurcation
+`(u_fold, p)` across positive overshoots `deltas` along the equilibrium-destroying direction
+(`direction = normal_form.fold_direction` unless overridden).
+
+Integrates from `u_fold` for each `Δ` in `deltas` and records the first time `collapse_pred(u)`
+holds (`NaN` if the trajectory has not collapsed by `tspan[2]`), then fits the log-log scaling
+law ``\\tau_{\\mathrm{ghost}}(\\Delta) \\approx C_{\\mathrm{emp}}\\,\\Delta^{\\alpha}``
+(theoretically ``\\alpha = -1/2`` and ``C_{\\mathrm{emp}} \\approx C_{\\mathrm{theory}} =
+\\pi / \\sqrt{|a b|}``).
+"""
+function saddle_node_ghost(
+        prob::ODEProblem, u_fold::AbstractVector{<:Real}, p_idx,
+        deltas::AbstractVector{<:Real};
+        alg, collapse_pred, p = prob.p, t = first(prob.tspan),
+        tspan::Tuple{Real, Real} = (0.0, 500.0),
+        direction::Union{Nothing, Integer} = nothing,
+        get_param = nothing, set_param = nothing,
+        solve_kwargs...
+    )
+    isempty(deltas) && throw(ArgumentError("deltas must be non-empty"))
+    ds = collect(Float64, deltas)
+    all(>(0.0), ds) || throw(ArgumentError("all deltas must be strictly positive"))
+
+    uf = collect(Float64, u_fold)
+    nf = fold_normal_form(prob, uf, p_idx; p = p, t = t, get_param = get_param, set_param = set_param)
+    dir = direction === nothing ? (nf.fold_direction == 0 ? 1 : nf.fold_direction) : sign(Int(direction))
+    μ0 = _param_get(get_param, p, p_idx)
+    t0, t1 = Float64(tspan[1]), Float64(tspan[2])
+
+    times = fill(NaN, length(ds))
+    for (k, Δ) in enumerate(ds)
+        pc = _param_set(set_param, p, p_idx, μ0 + dir * Δ)
+        pr = remake(prob; u0 = copy(uf), p = pc, tspan = (t0, t1))
+        sol = SciMLBase.solve(pr, alg; solve_kwargs...)
+        for idx in eachindex(sol.t)
+            if Bool(collapse_pred(sol.u[idx]))
+                if idx == 1
+                    times[k] = 0.0
+                else
+                    # Refine crossing time linearly? Use exact sample time or midpoint
+                    times[k] = Float64(sol.t[idx]) - t0
+                end
+                break
+            end
+        end
+    end
+
+    valid = findall(i -> isfinite(times[i]) && times[i] > 0.0, eachindex(ds))
+    exponent = NaN
+    prefactor = NaN
+    r2 = NaN
+    if length(valid) >= 2
+        lx = [log(ds[i]) for i in valid]
+        ly = [log(times[i]) for i in valid]
+        mx = mean(lx)
+        my = mean(ly)
+        sxx = sum((x - mx)^2 for x in lx)
+        sxy = sum((lx[i] - mx) * (ly[i] - my) for i in eachindex(lx))
+        syy = sum((y - my)^2 for y in ly)
+        if sxx > 0.0
+            exponent = sxy / sxx
+            intercept = my - exponent * mx
+            prefactor = exp(intercept)
+            r2 = syy > 0.0 ? (sxy * sxy) / (sxx * syy) : 1.0
+        end
+    end
+    ratio = (isfinite(prefactor) && isfinite(nf.C_theory) && nf.C_theory > 0.0) ?
+        prefactor / nf.C_theory : NaN
+
+    return (
+        deltas = ds,
+        ghost_times = times,
+        normal_form = nf,
+        exponent = exponent,
+        prefactor = prefactor,
+        r2 = r2,
+        theory_ratio = ratio,
     )
 end

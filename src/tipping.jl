@@ -294,3 +294,160 @@ function noise_tipping_probability(
         kramers_slope = k_slope, kramers_intercept = k_intercept, kramers_r2 = k_r2,
     )
 end
+
+# ─── Lightweight zero-dependency FixedStepEM SciML SDE integrator ─────────────
+
+"""
+    FixedStepEM(; dt = 0.01, domain_proj = nothing)
+
+Lightweight, zero-dependency fixed-step Euler–Maruyama integrator implementing the SciML
+integrator contract (`init`, `step!`, `reinit!`, `set_u!`, `check_error`, `solve`) for
+`SciMLBase.SDEProblem`. Allows [`noise_tipping_probability`](@ref), [`recovery`](@ref), and
+[`ramped_series`](@ref) to run on SDEs without loading `StochasticDiffEq.jl`.
+
+Set `domain_proj` (e.g. `u -> max.(u, 0.0)`) to project states onto a feasible domain after
+each Euler–Maruyama step.
+"""
+struct FixedStepEM{P} <: SciMLBase.AbstractSDEAlgorithm
+    dt::Float64
+    domain_proj::P
+    function FixedStepEM(; dt::Real = 0.01, domain_proj = nothing)
+        dt > 0 || throw(ArgumentError("dt must be positive, got $dt"))
+        return new{typeof(domain_proj)}(Float64(dt), domain_proj)
+    end
+end
+
+mutable struct _FixedStepEMIntegrator{Prob, Alg, U, P, RNG <: AbstractRNG}
+    prob::Prob
+    alg::Alg
+    u::U
+    u0::U
+    t::Float64
+    t0::Float64
+    p::P
+    dt::Float64
+    seed::UInt64
+    rng::RNG
+    retcode::SciMLBase.ReturnCode.T
+    du::Vector{Float64}
+    gbuf::Vector{Float64}
+    dw::Vector{Float64}
+end
+
+function SciMLBase.init(
+        prob::SciMLBase.SDEProblem, alg::FixedStepEM;
+        dt::Real = alg.dt, seed = nothing, kwargs...
+    )
+    u0 = collect(Float64, prob.u0)
+    t0 = Float64(prob.tspan[1])
+    s = seed === nothing ? rand(Random.default_rng(), UInt64) : UInt64(seed)
+    rng = MersenneTwister(s)
+    n = length(u0)
+    return _FixedStepEMIntegrator(
+        prob, alg, copy(u0), copy(u0), t0, t0, prob.p, Float64(dt), s, rng,
+        SciMLBase.ReturnCode.Success, zeros(Float64, n), zeros(Float64, n), zeros(Float64, n)
+    )
+end
+
+function _em_substep!(integ::_FixedStepEMIntegrator, h::Float64)
+    h > 0.0 || return nothing
+    prob = integ.prob
+    u = integ.u
+    p = integ.p
+    t = integ.t
+    f_raw = hasproperty(prob.f, :f) ? prob.f.f : prob.f
+    g_fn = prob.g
+    if isinplace(prob)
+        f_raw(integ.du, u, p, t)
+        g_fn(integ.gbuf, u, p, t)
+    else
+        fv = f_raw(u, p, t)
+        gv = g_fn(u, p, t)
+        @inbounds for i in eachindex(u)
+            integ.du[i] = Float64(fv[i])
+            integ.gbuf[i] = Float64(gv[i])
+        end
+    end
+    sqh = sqrt(h)
+    @inbounds for i in eachindex(u)
+        integ.dw[i] = sqh * randn(integ.rng)
+        u[i] += h * integ.du[i] + integ.gbuf[i] * integ.dw[i]
+    end
+    if integ.alg.domain_proj !== nothing
+        u_proj = integ.alg.domain_proj(u)
+        if u_proj !== u
+            copyto!(u, u_proj)
+        end
+    end
+    integ.t += h
+    if any(!isfinite, u)
+        integ.retcode = SciMLBase.ReturnCode.Unstable
+    end
+    return nothing
+end
+
+function SciMLBase.step!(integ::_FixedStepEMIntegrator, dt::Real, stop_at_tdt::Bool = false)
+    rem = Float64(dt)
+    rem > 0.0 || return nothing
+    hmax = integ.dt
+    while rem > 1.0e-14
+        h = min(rem, hmax)
+        _em_substep!(integ, h)
+        integ.retcode === SciMLBase.ReturnCode.Success || break
+        rem -= h
+    end
+    return nothing
+end
+
+function SciMLBase.reinit!(integ::_FixedStepEMIntegrator)
+    copyto!(integ.u, integ.u0)
+    integ.t = integ.t0
+    integ.p = integ.prob.p
+    integ.rng = MersenneTwister(integ.seed)
+    integ.retcode = SciMLBase.ReturnCode.Success
+    return integ
+end
+
+function SciMLBase.set_u!(integ::_FixedStepEMIntegrator, u)
+    copyto!(integ.u, u)
+    return integ
+end
+
+SciMLBase.check_error(integ::_FixedStepEMIntegrator) = integ.retcode
+
+function SciMLBase.solve(
+        prob::SciMLBase.SDEProblem, alg::FixedStepEM;
+        dt::Real = alg.dt, seed = nothing, saveat = nothing,
+        save_everystep::Bool = true, kwargs...
+    )
+    integ = SciMLBase.init(prob, alg; dt = dt, seed = seed, kwargs...)
+    t0, t1 = Float64(prob.tspan[1]), Float64(prob.tspan[2])
+    ts = Float64[t0]
+    us = Vector{Float64}[copy(integ.u)]
+    if saveat !== nothing
+        grid = saveat isa Real ? collect(t0:Float64(saveat):t1) : collect(Float64, saveat)
+        for tk in grid
+            tk <= integ.t && continue
+            SciMLBase.step!(integ, tk - integ.t, true)
+            push!(ts, integ.t)
+            push!(us, copy(integ.u))
+            integ.retcode === SciMLBase.ReturnCode.Success || break
+        end
+    else
+        h = Float64(dt)
+        while integ.t < t1 - 1.0e-14
+            step_h = min(h, t1 - integ.t)
+            _em_substep!(integ, step_h)
+            if save_everystep
+                push!(ts, integ.t)
+                push!(us, copy(integ.u))
+            end
+            integ.retcode === SciMLBase.ReturnCode.Success || break
+        end
+        if !save_everystep
+            push!(ts, integ.t)
+            push!(us, copy(integ.u))
+        end
+    end
+    return SciMLBase.build_solution(prob, alg, ts, us; retcode = integ.retcode)
+end

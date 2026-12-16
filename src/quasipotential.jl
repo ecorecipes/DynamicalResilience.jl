@@ -28,6 +28,75 @@ function kramers_escape_time(
     return prefactor * exp(2 * Float64(barrier) / Float64(sigma)^2)
 end
 
+"""
+    langer_escape_time(V::Real, J_attr::AbstractMatrix, J_saddle::AbstractMatrix,
+                       sigma::Real) -> (escape_time, prefactor, unstable_eigenvalue,
+                       det_ratio, quasipotential, log_escape_time)
+    langer_escape_time(prob::ODEProblem, u_attr::AbstractVector, u_saddle::AbstractVector,
+                       V::Real, sigma::Real; p = prob.p, t = first(prob.tspan))
+
+Multidimensional Eyring–Kramers / Langer (1969) asymptotic mean escape time for an
+`n`-dimensional stochastic flow ``du = f(u)\\,dt + \\sigma\\,dW`` escaping an attractor
+with Jacobian `J_attr` across an index-1 saddle with Jacobian `J_saddle`, separated by
+Freidlin–Wentzell quasipotential action `V` (as returned by [`minimum_action_path`](@ref),
+equal to `2 * barrier` in 1D gradient systems):
+
+```math
+\\mathbb{E}[\\tau] \\approx \\frac{2\\pi}{\\lambda_+^{\\mathrm{saddle}}}
+\\sqrt{\\frac{|\\det J_{\\mathrm{saddle}}|}{|\\det J_{\\mathrm{attr}}|}}
+\\exp\\!\\left(\\frac{V}{\\sigma^2}\\right),
+```
+
+where ``\\lambda_+^{\\mathrm{saddle}} > 0`` is the unique positive real eigenvalue of
+`J_saddle`. Reduces identically to [`kramers_escape_time`](@ref) in 1D.
+"""
+function langer_escape_time(
+        V::Real, J_attr::AbstractMatrix{<:Real}, J_saddle::AbstractMatrix{<:Real},
+        sigma::Real
+    )
+    Vf = Float64(V)
+    σ = Float64(sigma)
+    Vf >= 0.0 || throw(ArgumentError("quasipotential V must be nonnegative, got $V"))
+    σ > 0.0 || throw(ArgumentError("sigma must be positive, got $sigma"))
+    n = size(J_attr, 1)
+    size(J_attr) == (n, n) && size(J_saddle) == (n, n) ||
+        throw(DimensionMismatch("J_attr and J_saddle must be square matrices of equal size"))
+
+    Ja = Matrix{Float64}(J_attr)
+    Js = Matrix{Float64}(J_saddle)
+    ev_s = eigvals(Js)
+    pos_re = [real(λ) for λ in ev_s if real(λ) > 1.0e-12]
+    isempty(pos_re) &&
+        throw(ArgumentError("J_saddle must have at least one positive real-part eigenvalue"))
+    λ_plus = maximum(pos_re)
+
+    da = abs(det(Ja))
+    ds = abs(det(Js))
+    (da > 0.0 && ds > 0.0) ||
+        throw(ArgumentError("J_attr and J_saddle must be nonsingular"))
+    det_ratio = ds / da
+    pref = (2.0 * Float64(pi) / λ_plus) * sqrt(det_ratio)
+    log_tau = log(pref) + Vf / (σ * σ)
+    tau = exp(log_tau)
+    return (
+        escape_time = tau,
+        prefactor = pref,
+        unstable_eigenvalue = λ_plus,
+        det_ratio = det_ratio,
+        quasipotential = Vf,
+        log_escape_time = log_tau,
+    )
+end
+
+function langer_escape_time(
+        prob::ODEProblem, u_attr::AbstractVector{<:Real}, u_saddle::AbstractVector{<:Real},
+        V::Real, sigma::Real; p = prob.p, t = first(prob.tspan)
+    )
+    Ja = rhs_jacobian(prob, collect(Float64, u_attr), p, t)
+    Js = rhs_jacobian(prob, collect(Float64, u_saddle), p, t)
+    return langer_escape_time(V, Ja, Js, sigma)
+end
+
 function _eval_1d_rhs(prob::ODEProblem, x::Real, p, t)
     return Float64(rhs(prob, [Float64(x)], p, t)[1])
 end
